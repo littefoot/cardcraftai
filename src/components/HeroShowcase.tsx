@@ -15,11 +15,15 @@
 import { ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-interface ShowcaseCard {
+export interface ShowcaseCard {
   id: string;
   pill: string;
   /** Distinct print typography class from `src/index.css` so adjacent cards vary visually. */
   fontClass: string;
+  /** Varied front headline size & weight per card so typography is expressive, not uniform. */
+  frontSizeClass: string;
+  /** Varied vertical placement on the front cover (`top` | `middle` | `bottom`). */
+  textPosition: 'top' | 'middle' | 'bottom';
   image: string;
   imageAlt: string;
   frontHeadline: string;
@@ -30,13 +34,15 @@ interface ShowcaseCard {
 /**
  * Five studio-crafted greeting card examples spanning five distinct visual
  * mediums (DBZ Anime -> Watercolor -> 3D Claymation -> Bold Risograph ->
- * Pop Art Screenprint) and five distinct print fonts.
+ * Pop Art Screenprint), five distinct print fonts, and varied sizes & placements.
  */
-const SHOWCASE_CARDS: ShowcaseCard[] = [
+export const SHOWCASE_CARDS: ShowcaseCard[] = [
   {
     id: 'dad-xmas',
     pill: 'Dad · Xmas',
     fontClass: 'font-card-display',
+    frontSizeClass: 'text-[21px] leading-[1.14] font-bold tracking-tight',
+    textPosition: 'top',
     image: '/showcase/card-1-dbz-xmas.webp',
     imageAlt:
       '1990s cel-shaded shonen anime illustration of a dad in a holiday sweater powering up with golden aura in front of a glowing thermostat',
@@ -49,6 +55,8 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     id: 'mom-xmas',
     pill: 'Mom · Xmas',
     fontClass: 'font-card-editorial',
+    frontSizeClass: 'text-[21px] leading-[1.22] italic font-medium',
+    textPosition: 'top',
     image: '/showcase/card-1-mom-xmas.webp',
     imageAlt:
       'Watercolor cardinal, squirrel, and mouse inspecting a holiday skillet on a snowy railing',
@@ -61,6 +69,8 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     id: 'family-xmas',
     pill: 'Family · Xmas',
     fontClass: 'font-card-hand',
+    frontSizeClass: 'text-[21px] leading-[1.18] font-semibold',
+    textPosition: 'middle',
     image: '/showcase/card-3-claymation-xmas.webp',
     imageAlt:
       'Handcrafted 3D claymation miniature scene of two clay characters on a couch staring in horror at a blinking red Wi-Fi router beside a tiny Christmas tree',
@@ -73,6 +83,8 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     id: 'partner-vday',
     pill: 'Partner · Vday',
     fontClass: 'font-card-grotesk',
+    frontSizeClass: 'text-[23px] leading-[1.1] font-extrabold tracking-tight',
+    textPosition: 'top',
     image: '/showcase/card-4-partner-vday.webp',
     imageAlt:
       'Two-tone vermilion and cobalt risograph print of a cozy couple on a couch with popcorn',
@@ -85,7 +97,9 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     id: 'friend-bday',
     pill: 'Friend · Bday',
     fontClass: 'font-card-mono',
-    image: '/showcase/card-5-popart-bday.webp',
+    frontSizeClass: 'text-[17.5px] leading-[1.25] font-bold tracking-tight',
+    textPosition: 'bottom',
+    image: '/showcase/card-5-popart-bday.webp?v=2',
     imageAlt:
       'Bold Pop Art screenprint illustration with halftone dots of a cheerful friend dashing out the door with one shoe on, a ringing phone, hairdryer, and birthday gift',
     frontHeadline: "'I'm 5 minutes away' — sent from the shower.",
@@ -282,15 +296,18 @@ export function HeroShowcase() {
                           className="h-full w-full rounded-none object-cover"
                         />
 
-                        {/* Top negative-space typography overlay using each card's distinct print font */}
-                        <div className="absolute inset-x-0 top-0 flex flex-col gap-2 px-4 pt-3.5">
-                          <div className="flex items-center justify-between">
-                            <span className="rounded-full border border-neutral-200/90 bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-neutral-800 shadow-2xs">
-                              {card.pill}
-                            </span>
-                          </div>
+                        {/* Expressive typography overlay sitting directly on each card's native paper negative space */}
+                        <div
+                          className={`absolute inset-x-0 flex flex-col px-4 ${
+                            card.textPosition === 'middle'
+                              ? 'top-[10%]'
+                              : card.textPosition === 'bottom'
+                              ? 'bottom-0 pb-6 px-5'
+                              : 'top-0 pt-5'
+                          }`}
+                        >
                           <p
-                            className={`${card.fontClass} text-center text-[14px] leading-snug font-medium text-neutral-950`}
+                            className={`${card.fontClass} ${card.frontSizeClass} text-center text-neutral-950`}
                           >
                             {card.frontHeadline}
                           </p>

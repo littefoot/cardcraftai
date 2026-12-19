@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AuthGateModal } from './components/AuthGateModal';
 import { HelcimCheckoutModal } from './components/HelcimCheckoutModal';
 import { HeroShowcase } from './components/HeroShowcase';
+import { HowItWorksSection } from './components/HowItWorksSection';
 import { KeyVaultModal } from './components/KeyVaultModal';
 import { PrintSheetStudio } from './components/PrintSheetStudio';
 import { SavedLibraryDrawer } from './components/SavedLibraryDrawer';
@@ -496,8 +497,8 @@ export function App() {
     }
   };
 
-  /** Applies simulated or verified Helcim purchase ($2 CAD Unbrand or $5 CAD Credits). */
-  const handleCompleteHelcimPurchase = async (planId: HelcimPlanId) => {
+  /** Applies verified Helcim purchase ($2 CAD Unbrand or $5 CAD Credits). */
+  const handleCompleteHelcimPurchase = async (planId: HelcimPlanId, transactionId?: string) => {
     if (planId === 'managed-5cad') {
       const updatedLedger = await appendCreditLedgerEntry(session, {
         id: `tx-${Date.now()}`,
@@ -505,6 +506,7 @@ export function App() {
         description: 'Helcim Tier B Pack ($5.00 CAD -> $3.00 CAD Compute Pool + Unbranded)',
         deltaCents: 300,
         planId,
+        referenceId: transactionId,
       });
       setLedger(updatedLedger);
       showToast('Added $3.00 CAD Managed Credits + Unbranded printing unlocked.');
@@ -629,10 +631,11 @@ export function App() {
         </div>
       )}
 
-      {/* View 1: Hero Showcase + 4-Step Guided Creation Wizard */}
+      {/* View 1: Hero Showcase + How It Works Print Previews + 4-Step Guided Creation Wizard */}
       {activeView === 'wizard' && (
         <>
           <HeroShowcase />
+          <HowItWorksSection />
 
           <main id="card-wizard" className="mx-auto max-w-4xl scroll-mt-16 px-4 py-10 sm:px-6">
             <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -813,6 +816,8 @@ export function App() {
 
       {showBilling && (
         <HelcimCheckoutModal
+          session={session}
+          activeCardId={activeCard?.id}
           onCompletePurchase={handleCompleteHelcimPurchase}
           onClose={() => setShowBilling(false)}
         />
