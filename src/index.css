@@ -1,0 +1,142 @@
+/**
+ * Global styles, self-hosted print typography tokens, and exact 8.5" x 11"
+ * @media print imposition rules for CardCraft AI.
+ *
+ * Zero external font CDNs are referenced anywhere in this file. Local `.woff2`
+ * print fonts can be placed in `/public/fonts/` and declared via `@font-face`
+ * below without modifying component markup.
+ */
+@import "tailwindcss";
+
+/*
+ * Self-hosted font placeholders (drop .woff2 files into public/fonts/ to enable):
+ *
+ * @font-face {
+ *   font-family: "CardEditorial";
+ *   src: url("/fonts/editorial-regular.woff2") format("woff2");
+ *   font-weight: 400 700;
+ *   font-display: swap;
+ * }
+ */
+
+:root {
+  /* Strict Light Theme surface tokens */
+  --surface-canvas: #fbfbfd;
+  --surface-card: #ffffff;
+  --ink-primary: #0a0a0a;
+  --ink-secondary: #525252;
+
+  /* Self-hosted / system print font stacks (zero external CDN roundtrips) */
+  --font-editorial: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-grotesk: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-display: "Didot", "Bodoni MT", "Times New Roman", Georgia, serif;
+  --font-hand: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+body {
+  font-family: var(--font-grotesk);
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+}
+
+/* Utility classes for card print typography inside the canvas and print sheet */
+.font-card-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-card-grotesk {
+  font-family: var(--font-grotesk);
+}
+
+.font-card-display {
+  font-family: var(--font-display);
+}
+
+.font-card-hand {
+  font-family: var(--font-hand);
+}
+
+.font-card-mono {
+  font-family: var(--font-mono);
+}
+
+/*
+ * Precision 8.5" x 11" US Letter Print Stylesheet.
+ * Hides all studio navigation, sidebars, and buttons when `window.print()` runs,
+ * forcing the browser to output only `.print-sheet-page` at exact physical inches.
+ */
+@media print {
+  @page {
+    size: 8.5in 11in;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    width: 8.5in !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide every UI element marked no-print (navbars, sidebars, dashed screen-only guides) */
+  .no-print {
+    display: none !important;
+  }
+
+  /* Strip ALL outer container padding, max-width, min-h-screen, and grid gutters that caused 2-page spill */
+  .print-app-shell,
+  .print-root,
+  .print-layout-grid,
+  .print-sheet-wrapper,
+  .print-duplex-stack,
+  .print-duplex-item {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    gap: 0 !important;
+    background: #ffffff !important;
+  }
+
+  /* Lock Quarter-Fold sheet to 8.5in x 10.95in (0.05in sub-pixel guard prevents blank page 2 on Android/Chrome) */
+  .print-sheet-page {
+    width: 8.5in !important;
+    height: 10.95in !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-sheet-page:last-child,
+  .print-duplex-item:last-child .print-sheet-page {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .print-sheet-landscape {
+    width: 11in !important;
+    height: 8.48in !important;
+  }
+}
