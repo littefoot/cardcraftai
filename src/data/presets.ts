@@ -19,6 +19,8 @@ import type {
 export const RELATIONSHIP_CHIPS: RelationshipOption[] = [
   'Mom',
   'Dad',
+  'Brother',
+  'Sister',
   'Grandma',
   'Grandpa',
   'Son',

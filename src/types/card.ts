@@ -10,6 +10,8 @@
 export type RelationshipOption =
   | 'Mom'
   | 'Dad'
+  | 'Brother'
+  | 'Sister'
   | 'Grandma'
   | 'Grandpa'
   | 'Son'
