@@ -10,15 +10,30 @@
  * Letting the user select or edit the winning joke between Stage 2 and Stage 3
  * prevents wasting image-generation credits on weak punchlines.
  */
-import { ArrowRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, Shuffle, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { COMEDY_FORMATS } from '../data/presets';
 import {
   runProfilerAgent,
   runWritersRoomAgent,
   type PipelineInput,
 } from '../lib/orchestrator';
-import type { ComedyFormatFocus, CreativeBrief, JokeConcept } from '../types/card';
+import type {
+  ComedyFormatFocus,
+  ComedyFormatRequest,
+  CreativeBrief,
+  JokeConcept,
+} from '../types/card';
+
+type SelectableFormat = Exclude<ComedyFormatFocus, 'mixed-buffet'>;
+
+const MULTI_FORMAT_OPTIONS: { id: SelectableFormat; label: string; hint: string }[] = [
+  { id: 'poem-limerick', label: 'Poems & Limericks', hint: 'Rhyming couplets & limericks' },
+  { id: 'roses-are-red', label: '"Roses Are Red..."', hint: 'Classic rhyming parody twists' },
+  { id: 'classic-setup', label: 'Classic Setup Jokes', hint: '"Why did the..." / one-liners' },
+  { id: 'official-notice', label: 'Official Notice / Review', hint: 'Michelin reviews, warnings, awards' },
+  { id: 'observational-roast', label: 'Observational Roast', hint: 'Stand-up commentary on quirks' },
+  { id: 'misdirection-twist', label: 'Misdirection Twist', hint: 'Sweet front, savage payoff' },
+];
 
 interface WizardStepPipelineProps {
   pipelineInput: PipelineInput;
@@ -43,7 +58,62 @@ export function WizardStepPipeline({
   const [selectedId, setSelectedId] = useState<string>(initialSelectedId);
   const [engineBadge, setEngineBadge] = useState<string>('');
   const [statusNotice, setStatusNotice] = useState<string>('');
-  const [comedyFormat, setComedyFormat] = useState<ComedyFormatFocus>('mixed-buffet');
+
+  // Multi-select format checklist with per-format counts (default: all 6 checked, 1 each = 6 total)
+  const [formatCounts, setFormatCounts] = useState<Record<SelectableFormat, number>>({
+    'poem-limerick': 1,
+    'roses-are-red': 1,
+    'classic-setup': 1,
+    'official-notice': 1,
+    'observational-roast': 1,
+    'misdirection-twist': 1,
+  });
+
+  const activeFormatPlan: ComedyFormatRequest[] = MULTI_FORMAT_OPTIONS.filter(
+    (opt) => formatCounts[opt.id] > 0
+  ).map((opt) => ({ format: opt.id, count: formatCounts[opt.id] }));
+
+  const totalConceptsRequested = activeFormatPlan.reduce((sum, item) => sum + item.count, 0);
+
+  const toggleFormat = (id: SelectableFormat) => {
+    setFormatCounts((prev) => ({ ...prev, [id]: prev[id] > 0 ? 0 : 1 }));
+  };
+
+  const adjustFormatCount = (id: SelectableFormat, delta: -1 | 1) => {
+    setFormatCounts((prev) => {
+      const nextVal = Math.max(0, Math.min(4, prev[id] + delta));
+      return { ...prev, [id]: nextVal };
+    });
+  };
+
+  const handleSelectAllFormats = () => {
+    setFormatCounts({
+      'poem-limerick': 1,
+      'roses-are-red': 1,
+      'classic-setup': 1,
+      'official-notice': 1,
+      'observational-roast': 1,
+      'misdirection-twist': 1,
+    });
+  };
+
+  const handleRandomizeFormats = () => {
+    const next: Record<SelectableFormat, number> = {
+      'poem-limerick': 0,
+      'roses-are-red': 0,
+      'classic-setup': 0,
+      'official-notice': 0,
+      'observational-roast': 0,
+      'misdirection-twist': 0,
+    };
+    // Pick 3-4 random formats with 1-2 ideas each (total ~5-6)
+    const shuffled = [...MULTI_FORMAT_OPTIONS].sort(() => Math.random() - 0.5);
+    const pickCount = 3 + Math.floor(Math.random() * 2);
+    shuffled.slice(0, pickCount).forEach((opt, i) => {
+      next[opt.id] = i === 0 ? 2 : 1;
+    });
+    setFormatCounts(next);
+  };
 
   const selectedConcept = concepts.find((c) => c.id === selectedId) || null;
 
@@ -52,7 +122,7 @@ export function WizardStepPipeline({
     setStageLoading('concepts');
     setStatusNotice('');
     try {
-      const enrichedInput: PipelineInput = { ...pipelineInput, comedyFormat };
+      const enrichedInput: PipelineInput = { ...pipelineInput, formatPlan: activeFormatPlan };
       const profileRes = await runProfilerAgent(enrichedInput);
       setBrief(profileRes.brief);
       const writersRes = await runWritersRoomAgent(enrichedInput, profileRes.brief);
@@ -120,28 +190,84 @@ export function WizardStepPipeline({
           ))}
         </div>
 
-        {/* Brainstorm Comedy Format Selector */}
+        {/* Multi-Select Brainstorm Format Checklist + Per-Format Count & Randomize */}
         <div className="mt-4 border-t border-neutral-100 pt-3.5">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Brainstorm Format (6 Ideas per Run)
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              Brainstorm Formats ({totalConceptsRequested || 6} Ideas)
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSelectAllFormats}
+                className="rounded-md border border-neutral-200 bg-[#fbfbfd] px-2 py-1 text-[11px] font-medium text-neutral-700 hover:border-neutral-950 hover:text-neutral-950"
+              >
+                Select All (1 each)
+              </button>
+              <button
+                type="button"
+                onClick={handleRandomizeFormats}
+                className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-[#fbfbfd] px-2 py-1 text-[11px] font-medium text-neutral-700 hover:border-neutral-950 hover:text-neutral-950"
+              >
+                <Shuffle className="h-3 w-3" />
+                Random
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {COMEDY_FORMATS.map((fmt) => {
-              const active = comedyFormat === fmt.id;
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {MULTI_FORMAT_OPTIONS.map((fmt) => {
+              const count = formatCounts[fmt.id];
+              const checked = count > 0;
               return (
-                <button
+                <div
                   key={fmt.id}
-                  type="button"
-                  title={fmt.hint}
-                  onClick={() => setComedyFormat(fmt.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                    active
-                      ? 'border-2 border-neutral-950 bg-white font-semibold text-neutral-950'
-                      : 'border border-neutral-200 bg-[#fbfbfd] text-neutral-600 hover:border-neutral-400'
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors ${
+                    checked
+                      ? 'border-2 border-neutral-950 bg-white'
+                      : 'border border-neutral-200 bg-[#fbfbfd] text-neutral-500'
                   }`}
                 >
-                  {fmt.label}
-                </button>
+                  <label className="flex flex-1 cursor-pointer items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleFormat(fmt.id)}
+                      className="h-3.5 w-3.5 shrink-0 accent-neutral-950"
+                    />
+                    <div className="min-w-0">
+                      <div className={`truncate font-semibold ${checked ? 'text-neutral-950' : 'text-neutral-600'}`}>
+                        {fmt.label}
+                      </div>
+                      <div className="truncate text-[10px] text-neutral-400">{fmt.hint}</div>
+                    </div>
+                  </label>
+
+                  {/* Per-format count stepper (0-4) */}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={count <= 0}
+                      onClick={() => adjustFormatCount(fmt.id, -1)}
+                      aria-label={`Decrease ${fmt.label} count`}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:border-neutral-950 disabled:opacity-30"
+                    >
+                      −
+                    </button>
+                    <span className="w-5 text-center text-xs font-semibold text-neutral-900">
+                      {count}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={count >= 4 || totalConceptsRequested >= 12}
+                      onClick={() => adjustFormatCount(fmt.id, 1)}
+                      aria-label={`Increase ${fmt.label} count`}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-neutral-200 bg-white text-xs font-semibold text-neutral-700 hover:border-neutral-950 disabled:opacity-30"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>

@@ -182,9 +182,10 @@ export const LAYOUT_PRESETS: LayoutPreset[] = [
 ];
 
 /**
- * Curated Art Style presets (14 popular styles) for Art Director & Nano Banana Illustrator.
- * Each preset includes an apples-to-apples 360x240 WebP thumbnail (`thumbnailUrl`) rendered
- * with the same subject so users can visually compare artistic mediums side-by-side.
+ * Curated Art Style presets (16 visual styles + "Other — Name a Style") for Art Director
+ * and Nano Banana Illustrator. Each preset includes an apples-to-apples 360x240 WebP
+ * thumbnail (`thumbnailUrl`) rendered with the same cardinal-on-mug subject so users can
+ * visually compare artistic mediums side-by-side (`custom-other` uses a dashed tile icon).
  */
 export const ART_STYLES: {
   id: ArtStyleId;
@@ -243,6 +244,20 @@ export const ART_STYLES: {
     thumbnailUrl: '/styles/anime-ghibli.webp',
   },
   {
+    id: 'dragonball-z',
+    label: 'Dragon Ball Z Style',
+    description: 'Dynamic 90s cel-shaded shonen ink, bold speedlines & dramatic golden aura lighting',
+    swatches: ['#fffbeb', '#f59e0b', '#1e3a8a'],
+    thumbnailUrl: '/styles/dragonball-z.webp',
+  },
+  {
+    id: 'naruto-anime',
+    label: 'Naruto Style',
+    description: 'Crisp manga brushwork, warm konoha-style cel-shaded anime ink & scroll textures',
+    swatches: ['#fef3c7', '#ea580c', '#1c1917'],
+    thumbnailUrl: '/styles/naruto-anime.webp',
+  },
+  {
     id: 'new-yorker-ink',
     label: 'New Yorker Ink & Wash',
     description: 'Loose satirical fountain-pen linework with muted sepia wash',
@@ -290,6 +305,13 @@ export const ART_STYLES: {
     description: 'Punchy Warhol/Lichtenstein Ben-Day dots and high-contrast color blocks',
     swatches: ['#fffbeb', '#ec4899', '#111827'],
     thumbnailUrl: '/styles/pop-art-screenprint.webp',
+  },
+  {
+    id: 'custom-other',
+    label: 'Other (Name a Style)',
+    description: 'Type any custom medium, artist era, or aesthetic direction you want',
+    swatches: ['#ffffff', '#737373', '#171717'],
+    thumbnailUrl: '',
   },
 ];
 

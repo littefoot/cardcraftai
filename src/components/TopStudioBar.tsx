@@ -5,9 +5,9 @@
  * (Wizard, Studio Canvas, Print & Export), Google Sign-In / Demo Mode toggle,
  * monetization Tier Badge, Saved Library drawer trigger, and BYOK Key Vault.
  */
-import { FolderOpen, KeyRound, LogIn, LogOut, Printer, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ChevronDown, FolderOpen, KeyRound, LogIn, LogOut, Printer, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { isFirebaseConfigured } from '../lib/firebase';
-import type { UserSession, UserTier } from '../types/card';
+import type { RecipientProfile, UserSession, UserTier } from '../types/card';
 
 export type WorkspaceView = 'wizard' | 'studio' | 'print';
 
@@ -19,6 +19,10 @@ interface TopStudioBarProps {
   creditBalanceCents: number;
   savedCardsCount: number;
   hasActiveCard: boolean;
+  savedProfiles: RecipientProfile[];
+  activeRecipient: RecipientProfile;
+  onSelectRecipient: (profile: RecipientProfile) => void;
+  onCreateNewRecipient: () => void;
   onGoogleSignIn: () => void;
   onSignOut: () => void;
   onOpenVault: () => void;
@@ -34,6 +38,10 @@ export function TopStudioBar({
   creditBalanceCents,
   savedCardsCount,
   hasActiveCard,
+  savedProfiles,
+  activeRecipient,
+  onSelectRecipient,
+  onCreateNewRecipient,
   onGoogleSignIn,
   onSignOut,
   onOpenVault,
@@ -57,7 +65,7 @@ export function TopStudioBar({
   return (
     <header className="no-print sticky top-0 z-30 border-b border-neutral-200 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        {/* Brand Wordmark */}
+        {/* Brand Wordmark + Quick Recipient Switcher Dropdown */}
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -74,6 +82,40 @@ export function TopStudioBar({
               <div className="text-[11px] text-neutral-500">8.5" × 11" Print Studio</div>
             </div>
           </button>
+
+          {/* Multi-Recipient Dropdown */}
+          <div className="relative border-l border-neutral-200 pl-3">
+            <select
+              aria-label="Switch recipient"
+              value={
+                savedProfiles.some((p) => p.id === activeRecipient.id)
+                  ? activeRecipient.id
+                  : '__current__'
+              }
+              onChange={(e) => {
+                if (e.target.value === '__new__') {
+                  onCreateNewRecipient();
+                  return;
+                }
+                const picked = savedProfiles.find((p) => p.id === e.target.value);
+                if (picked) onSelectRecipient(picked);
+              }}
+              className="appearance-none rounded-lg border border-neutral-200 bg-[#fbfbfd] py-1.5 pl-2.5 pr-7 text-xs font-medium text-neutral-800 hover:border-neutral-400 focus:border-neutral-950 focus:bg-white focus:outline-none"
+            >
+              {!savedProfiles.some((p) => p.id === activeRecipient.id) && (
+                <option value="__current__">
+                  {activeRecipient.name || 'New Recipient'} · {activeRecipient.relationship}
+                </option>
+              )}
+              {savedProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name || p.relationship} · {p.relationship}
+                </option>
+              ))}
+              <option value="__new__">+ New Recipient</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" />
+          </div>
         </div>
 
         {/* Center View Switcher (Selected uses crisp neutral-950 border, never solid black) */}

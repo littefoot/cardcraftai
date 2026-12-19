@@ -17,6 +17,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // Read Vite public environment variables (empty strings if .env.local is not created yet)
 const firebaseConfig = {
@@ -36,6 +37,7 @@ export const isFirebaseConfigured = Boolean(
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
+let storage: FirebaseStorage | null = null;
 let googleProvider: GoogleAuthProvider | null = null;
 
 // Lazily bootstrap Firebase only when valid credentials exist
@@ -43,10 +45,11 @@ if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
+  storage = getStorage(app);
   googleProvider = new GoogleAuthProvider();
 }
 
-export { app, auth, db };
+export { app, auth, db, storage };
 
 /**
  * Launches Firebase Google Sign-In popup when configured.

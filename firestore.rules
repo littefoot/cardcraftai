@@ -24,6 +24,11 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
+      // Synced active wizard & Writers' Room brainstorm workspace draft.
+      match /workspace/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+
       // Credit ledger entries (Helcim purchases and metered AI compute debits).
       // Client can read its own ledger; server/Cloud Functions write via Admin SDK.
       match /creditLedger/{entryId} {

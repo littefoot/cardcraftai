@@ -6,7 +6,9 @@
  * and HelcimPay.js Checkout Modal into a cohesive, light-themed studio.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { AuthGateModal } from './components/AuthGateModal';
 import { HelcimCheckoutModal } from './components/HelcimCheckoutModal';
+import { HeroShowcase } from './components/HeroShowcase';
 import { KeyVaultModal } from './components/KeyVaultModal';
 import { PrintSheetStudio } from './components/PrintSheetStudio';
 import { SavedLibraryDrawer } from './components/SavedLibraryDrawer';
@@ -17,19 +19,27 @@ import { WizardStepPipeline } from './components/WizardStepPipeline';
 import { WizardStepRecipient } from './components/WizardStepRecipient';
 import { WizardStepStyle } from './components/WizardStepStyle';
 import { LAYOUT_PRESETS } from './data/presets';
-import { signInWithGooglePopup, signOutFirebase, subscribeAuthState } from './lib/firebase';
+import {
+  isFirebaseConfigured,
+  signInWithGooglePopup,
+  signOutFirebase,
+  subscribeAuthState,
+} from './lib/firebase';
 import { runArtDirectorAgent, runIllustratorAgent } from './lib/orchestrator';
 import {
   appendCreditLedgerEntry,
+  createBlankRecipientProfile,
   DEFAULT_DEMO_PROFILES,
   deleteCardDocument,
   loadByokVault,
   loadCreditLedger,
   loadRecipientProfiles,
   loadSavedCards,
+  loadWorkspaceDraft,
   saveByokVault,
   saveCardDocument,
   saveRecipientProfile,
+  saveWorkspaceDraft,
 } from './lib/storage';
 import type {
   ArtStyleId,
@@ -72,6 +82,9 @@ interface WizardDraft {
   startingMode: StartingMode;
   layoutPresetId: string;
   artStyle: ArtStyleId;
+  customArtStyle?: string;
+  styleReferenceImages?: string[];
+  sceneReferenceImages?: string[];
   wizardStep: 1 | 2 | 3 | 4;
 }
 
@@ -98,9 +111,9 @@ export function App() {
   const [savedCards, setSavedCards] = useState<CardDocument[]>([]);
   const [ledger, setLedger] = useState<CreditLedgerEntry[]>([]);
 
-  // Active wizard selections (restored from local draft first; Funny + Gemini Neon defaults per PRD)
+  // Active wizard selections (restored from local draft first; blank starter profile on fresh accounts)
   const [recipient, setRecipient] = useState<RecipientProfile>(
-    initialDraft.recipient || DEFAULT_DEMO_PROFILES[0]
+    () => initialDraft.recipient || createBlankRecipientProfile()
   );
   const [occasion, setOccasion] = useState<Occasion>(initialDraft.occasion || 'Birthday');
   const [vibe, setVibe] = useState<Vibe>(initialDraft.vibe || 'Funny');
@@ -116,11 +129,33 @@ export function App() {
   const [artStyle, setArtStyle] = useState<ArtStyleId>(
     initialDraft.artStyle || 'editorial-watercolor'
   );
+  const [customArtStyle, setCustomArtStyle] = useState<string>(
+    initialDraft.customArtStyle || ''
+  );
+  const [styleReferenceImages, setStyleReferenceImages] = useState<string[]>(
+    initialDraft.styleReferenceImages || []
+  );
+  const [sceneReferenceImages, setSceneReferenceImages] = useState<string[]>(
+    initialDraft.sceneReferenceImages || []
+  );
 
-  // Auto-save active form draft on every edit so mobile refreshes / HMR never wipe inputs
+  // Active card currently open in Studio Canvas / Print Engine
+  const [activeCard, setActiveCard] = useState<CardDocument | null>(null);
+
+  // Selected joke concepts persisted across refreshes and synced to Cloud Firestore
+  const [brainstormConcepts, setBrainstormConcepts] = useState<JokeConcept[]>(
+    () => (initialDraft as { brainstormConcepts?: JokeConcept[] }).brainstormConcepts || []
+  );
+  const [selectedConceptId, setSelectedConceptId] = useState<string>(
+    () => (initialDraft as { selectedConceptId?: string }).selectedConceptId || ''
+  );
+  const [illustrating, setIllustrating] = useState(false);
+  const [illustrateError, setIllustrateError] = useState('');
+
+  // Auto-save active form + brainstorm draft to localStorage and Cloud Firestore (debounced)
   useEffect(() => {
-    try {
-      const draft: WizardDraft = {
+    const timer = setTimeout(() => {
+      void saveWorkspaceDraft(session, {
         recipient,
         occasion,
         vibe,
@@ -128,27 +163,44 @@ export function App() {
         startingMode,
         layoutPresetId,
         artStyle,
+        customArtStyle,
+        styleReferenceImages,
+        sceneReferenceImages,
         wizardStep,
-      };
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-    } catch {
-      // ignore quota errors
-    }
-  }, [recipient, occasion, vibe, modelRoute, startingMode, layoutPresetId, artStyle, wizardStep]);
-
-  // Active card currently open in Studio Canvas / Print Engine
-  const [activeCard, setActiveCard] = useState<CardDocument | null>(null);
-
-  // Selected joke concepts persisted between Step 3 (Brainstorm) and Step 4 (Style & Illustrate)
-  const [brainstormConcepts, setBrainstormConcepts] = useState<JokeConcept[]>([]);
-  const [selectedConceptId, setSelectedConceptId] = useState<string>('');
-  const [illustrating, setIllustrating] = useState(false);
-  const [illustrateError, setIllustrateError] = useState('');
+        brainstormConcepts,
+        selectedConceptId,
+        activeCardId: activeCard?.id,
+        updatedAt: new Date().toISOString(),
+      });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [
+    session,
+    recipient,
+    occasion,
+    vibe,
+    modelRoute,
+    startingMode,
+    layoutPresetId,
+    artStyle,
+    customArtStyle,
+    styleReferenceImages,
+    sceneReferenceImages,
+    wizardStep,
+    brainstormConcepts,
+    selectedConceptId,
+    activeCard?.id,
+  ]);
 
   // Modals & Drawers
   const [showVault, setShowVault] = useState(false);
   const [showBilling, setShowBilling] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  // Tight Google Sign-In Auth Gate state + queued action to execute immediately after sign-in
+  const [showAuthGate, setShowAuthGate] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    ((activeSession: UserSession) => void | Promise<void>) | null
+  >(null);
 
   // Subscribe to Firebase Auth when configured
   useEffect(() => {
@@ -167,25 +219,53 @@ export function App() {
     });
   }, []);
 
-  // Load saved profiles, cards, and credit ledger whenever session changes
+  // Load saved profiles, cards, credit ledger, and cloud workspace draft whenever session changes
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [profiles, cards, entries] = await Promise.all([
+      const [profiles, cards, entries, cloudDraft] = await Promise.all([
         loadRecipientProfiles(session),
         loadSavedCards(session),
         loadCreditLedger(session),
+        loadWorkspaceDraft(session),
       ]);
       if (cancelled) return;
       if (profiles.length > 0) {
         setSavedProfiles(profiles);
-        // Only seed recipient if the user does not already have an active draft in progress
-        if (!initialDraft.recipient) {
+        if (!cloudDraft?.recipient && !initialDraft.recipient) {
           setRecipient(profiles[0]);
         }
       }
       setSavedCards(cards);
       setLedger(entries);
+
+      // Restore full cloud workspace (jokes, layout, art style, active card) when signed in
+      if (!session.isDemoMode && cloudDraft) {
+        if (cloudDraft.recipient) setRecipient(cloudDraft.recipient);
+        if (cloudDraft.occasion) setOccasion(cloudDraft.occasion);
+        if (cloudDraft.vibe) setVibe(cloudDraft.vibe);
+        if (cloudDraft.modelRoute) setModelRoute(cloudDraft.modelRoute);
+        if (cloudDraft.startingMode) setStartingMode(cloudDraft.startingMode);
+        if (cloudDraft.layoutPresetId) setLayoutPresetId(cloudDraft.layoutPresetId);
+        if (cloudDraft.artStyle) setArtStyle(cloudDraft.artStyle);
+        if (typeof cloudDraft.customArtStyle === 'string') setCustomArtStyle(cloudDraft.customArtStyle);
+        if (Array.isArray(cloudDraft.styleReferenceImages)) {
+          setStyleReferenceImages(cloudDraft.styleReferenceImages);
+        }
+        if (Array.isArray(cloudDraft.sceneReferenceImages)) {
+          setSceneReferenceImages(cloudDraft.sceneReferenceImages);
+        }
+        if (Array.isArray(cloudDraft.brainstormConcepts) && cloudDraft.brainstormConcepts.length > 0) {
+          setBrainstormConcepts(cloudDraft.brainstormConcepts);
+        }
+        if (cloudDraft.selectedConceptId) setSelectedConceptId(cloudDraft.selectedConceptId);
+        if (cloudDraft.activeCardId) {
+          const found = cards.find((c) => c.id === cloudDraft.activeCardId);
+          if (found) setActiveCard(found);
+        } else if (cards.length > 0 && !activeCard) {
+          setActiveCard(cards[0]);
+        }
+      }
     })();
     return () => {
       cancelled = true;
@@ -216,16 +296,80 @@ export function App() {
     }
   };
 
+  /**
+   * Tight Google Sign-In Auth Gate helper.
+   *
+   * Whenever Firebase Auth is configured and the visitor is still in unauthenticated
+   * Demo Mode, intercepts the action, opens `AuthGateModal`, and stores the callback
+   * in `pendingAction` so it runs automatically the instant Google Sign-In completes.
+   */
+  const requireGoogleAuth = (
+    action: (activeSession: UserSession) => void | Promise<void>
+  ) => {
+    if (isFirebaseConfigured && session.isDemoMode) {
+      setPendingAction(() => action);
+      setShowAuthGate(true);
+      return;
+    }
+    void action(session);
+  };
+
+  /** Completes Google Sign-In from `AuthGateModal`, closes it, and runs the queued action. */
+  const handleAuthGateSignIn = async () => {
+    const fbUser = await signInWithGooglePopup();
+    const signedInSession: UserSession = {
+      uid: fbUser.uid,
+      displayName: fbUser.displayName || 'Creator',
+      email: fbUser.email || '',
+      photoURL: fbUser.photoURL || undefined,
+      isDemoMode: false,
+    };
+    setSession(signedInSession);
+    setShowAuthGate(false);
+
+    const queued = pendingAction;
+    setPendingAction(null);
+    if (queued) {
+      await queued(signedInSession);
+    }
+  };
+
   const handleSaveProfile = async (profile: RecipientProfile) => {
-    await saveRecipientProfile(session, profile);
-    const updated = await loadRecipientProfiles(session);
-    setSavedProfiles(updated);
+    requireGoogleAuth(async (activeSession) => {
+      await saveRecipientProfile(activeSession, profile);
+      const updated = await loadRecipientProfiles(activeSession);
+      setSavedProfiles(updated);
+      showToast('Recipient profile saved.');
+    });
   };
 
   const handleSaveCard = async (card: CardDocument) => {
     await saveCardDocument(session, card);
     const updated = await loadSavedCards(session);
     setSavedCards(updated);
+    const persisted = updated.find((c) => c.id === card.id);
+    if (persisted) setActiveCard(persisted);
+    showToast('Card saved to Library.');
+  };
+
+  /** Opens a saved card into Studio Canvas and restores its wizard/brainstorm context. */
+  const handleOpenSavedCard = (card: CardDocument) => {
+    setActiveCard(card);
+    setRecipient(card.recipient);
+    setOccasion(card.occasion);
+    setVibe(card.vibe);
+    setModelRoute(card.modelRoute);
+    setStartingMode(card.startingMode);
+    setLayoutPresetId(card.layoutPresetId);
+    setArtStyle(card.artStyle);
+    setCustomArtStyle(card.customArtStyle || '');
+    setStyleReferenceImages(card.styleReferenceImages || []);
+    setSceneReferenceImages(card.sceneReferenceImages || []);
+    if (card.brainstormConcepts && card.brainstormConcepts.length > 0) {
+      setBrainstormConcepts(card.brainstormConcepts);
+      setSelectedConceptId(card.selectedConceptId || card.brainstormConcepts[0].id);
+    }
+    setActiveView('studio');
   };
 
   const handleDeleteCard = async (cardId: string) => {
@@ -262,9 +406,14 @@ export function App() {
       startingMode,
       layoutPresetId,
       artStyle,
+      customArtStyle: artStyle === 'custom-other' ? customArtStyle : undefined,
+      styleReferenceImages: styleReferenceImages.length > 0 ? styleReferenceImages : undefined,
+      sceneReferenceImages: sceneReferenceImages.length > 0 ? sceneReferenceImages : undefined,
       foldFormat: 'quarter-fold',
       duplexFlipEdge: 'short-edge',
       unbranded: creditBalanceCents > 0,
+      brainstormConcepts,
+      selectedConceptId: concept.id,
       panels: {
         front: {
           id: 'front',
@@ -342,7 +491,8 @@ export function App() {
     try {
       await handleSaveCard(newCard);
     } catch (err) {
-      console.warn('Card auto-save skipped (storage quota):', err);
+      console.warn('Card auto-save failed:', err);
+      showToast(`Cloud save error: ${err instanceof Error ? err.message : 'retry Save Changes'}`);
     }
   };
 
@@ -386,6 +536,9 @@ export function App() {
         modelRoute,
         layoutPresetId,
         artStyle,
+        customArtStyle,
+        styleReferenceImages,
+        sceneReferenceImages,
         vault,
       };
       const directorRes = await runArtDirectorAgent(pipelineInput, selectedConcept);
@@ -404,6 +557,48 @@ export function App() {
     }
   };
 
+  /** Resets the wizard & active card cleanly and jumps straight to Occasion & Vibe for the selected recipient. */
+  const handleStartNewCard = () => {
+    requireGoogleAuth(() => {
+      setActiveCard(null);
+      setBrainstormConcepts([]);
+      setSelectedConceptId('');
+      setIllustrateError('');
+      setActiveView('wizard');
+      if (recipient.name.trim()) {
+        setWizardStep(2);
+        showToast(`Started a new card for ${recipient.name.trim()} — choose Occasion & Vibe.`);
+      } else {
+        setWizardStep(1);
+        showToast('Started a fresh card — choose a recipient first.');
+      }
+    });
+  };
+
+  /** Saves or updates the Gemini API key directly from Step 1's inline Quick Start bar. */
+  const handleSaveInlineGeminiKey = (key: string) => {
+    requireGoogleAuth(() => {
+      const trimmed = key.trim();
+      const updatedVault: ByokKeyVault = { ...vault, geminiNeonKey: trimmed };
+      saveByokVault(updatedVault);
+      setVault(updatedVault);
+      showToast(
+        trimmed
+          ? 'Gemini API key saved locally in browser storage.'
+          : 'Gemini API key cleared from local browser storage.'
+      );
+    });
+  };
+
+  /** Creates a blank recipient profile and jumps to Step 1 from the top-bar dropdown. */
+  const handleCreateNewRecipient = () => {
+    setRecipient(createBlankRecipientProfile(recipient.senderSignature || ''));
+    setBrainstormConcepts([]);
+    setSelectedConceptId('');
+    setWizardStep(1);
+    setActiveView('wizard');
+  };
+
   return (
     <div className="print-app-shell min-h-screen bg-[#fbfbfd] text-neutral-950">
       <TopStudioBar
@@ -414,9 +609,16 @@ export function App() {
         creditBalanceCents={creditBalanceCents}
         savedCardsCount={savedCards.length}
         hasActiveCard={Boolean(activeCard)}
+        savedProfiles={savedProfiles}
+        activeRecipient={recipient}
+        onSelectRecipient={(picked) => {
+          setRecipient(picked);
+          setActiveView('wizard');
+        }}
+        onCreateNewRecipient={handleCreateNewRecipient}
         onGoogleSignIn={handleGoogleSignIn}
         onSignOut={signOutFirebase}
-        onOpenVault={() => setShowVault(true)}
+        onOpenVault={() => requireGoogleAuth(() => setShowVault(true))}
         onOpenBilling={() => setShowBilling(true)}
         onOpenLibrary={() => setShowLibrary(true)}
       />
@@ -427,51 +629,74 @@ export function App() {
         </div>
       )}
 
-      {/* View 1: 4-Step Guided Creation Wizard */}
+      {/* View 1: Hero Showcase + 4-Step Guided Creation Wizard */}
       {activeView === 'wizard' && (
-        <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-          <div className="mb-6">
-            <h1 className="text-3xl font-medium tracking-tight text-neutral-950 sm:text-4xl">
-              Craft a printable greeting card.
-            </h1>
-            <p className="mt-1.5 text-sm text-neutral-600">
-              Interview, multi-agent joke room, live typography, and exact 8.5" × 11" home printing.
-            </p>
-          </div>
+        <>
+          <HeroShowcase />
 
-          {/* Stepper Bar */}
-          <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {WIZARD_STEPS.map((st) => {
-              const isSelected = wizardStep === st.num;
-              return (
-                <button
-                  key={st.num}
-                  type="button"
-                  onClick={() => setWizardStep(st.num)}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                    isSelected
-                      ? 'border-2 border-neutral-950 bg-white font-semibold text-neutral-950 shadow-xs'
-                      : 'border border-neutral-200 bg-white font-medium text-neutral-500 hover:border-neutral-400 hover:text-neutral-900'
-                  }`}
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-[10px]">
-                    {st.num}
-                  </span>
-                  <span className="truncate">{st.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <main id="card-wizard" className="mx-auto max-w-4xl scroll-mt-16 px-4 py-10 sm:px-6">
+            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-2xl leading-[1.18] font-[450] tracking-tight text-neutral-950 sm:text-3xl">
+                  Start your card.
+                </h2>
+                <p className="mt-1.5 text-sm text-neutral-600">
+                  Interview, multi-agent joke room, live typography, and exact 8.5&quot; &times; 11&quot; home printing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleStartNewCard}
+                className="shrink-0 rounded-lg bg-neutral-950 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-neutral-800"
+              >
+                + New Card
+              </button>
+            </div>
 
-          {wizardStep === 1 && (
-            <WizardStepRecipient
-              recipient={recipient}
-              savedProfiles={savedProfiles}
-              onChange={setRecipient}
-              onSaveProfile={handleSaveProfile}
-              onNext={() => setWizardStep(2)}
-            />
-          )}
+            {/* Stepper Bar (Step 1 is open to explore; Steps 2-4 require Google Sign-In when Firebase is configured) */}
+            <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {WIZARD_STEPS.map((st) => {
+                const isSelected = wizardStep === st.num;
+                return (
+                  <button
+                    key={st.num}
+                    type="button"
+                    onClick={() => {
+                      if (st.num === 1) {
+                        setWizardStep(1);
+                      } else {
+                        requireGoogleAuth(() => setWizardStep(st.num));
+                      }
+                    }}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+                      isSelected
+                        ? 'border-2 border-neutral-950 bg-white font-semibold text-neutral-950 shadow-xs'
+                        : 'border border-neutral-200 bg-white font-medium text-neutral-500 hover:border-neutral-400 hover:text-neutral-900'
+                    }`}
+                  >
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-[10px]">
+                      {st.num}
+                    </span>
+                    <span className="truncate">{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {wizardStep === 1 && (
+              <WizardStepRecipient
+                recipient={recipient}
+                savedProfiles={savedProfiles}
+                savedCards={savedCards}
+                geminiKey={vault.geminiNeonKey}
+                onSaveGeminiKey={handleSaveInlineGeminiKey}
+                onChange={setRecipient}
+                onSaveProfile={handleSaveProfile}
+                onOpenSavedCard={handleOpenSavedCard}
+                onStartNewCard={handleStartNewCard}
+                onNext={() => requireGoogleAuth(() => setWizardStep(2))}
+              />
+            )}
 
           {wizardStep === 2 && (
             <WizardStepOccasion
@@ -495,6 +720,9 @@ export function App() {
                 modelRoute,
                 layoutPresetId,
                 artStyle,
+                customArtStyle,
+                styleReferenceImages,
+                sceneReferenceImages,
                 vault,
               }}
               initialConcepts={brainstormConcepts}
@@ -516,6 +744,9 @@ export function App() {
               startingMode={startingMode}
               layoutPresetId={layoutPresetId}
               artStyle={artStyle}
+              customArtStyle={customArtStyle}
+              styleReferenceImages={styleReferenceImages}
+              sceneReferenceImages={sceneReferenceImages}
               selectedConcept={
                 brainstormConcepts.find((c) => c.id === selectedConceptId) || null
               }
@@ -527,17 +758,22 @@ export function App() {
               }}
               onChangePreset={setLayoutPresetId}
               onChangeArtStyle={setArtStyle}
+              onChangeCustomArtStyle={setCustomArtStyle}
+              onChangeStyleRefImages={setStyleReferenceImages}
+              onChangeSceneRefImages={setSceneReferenceImages}
               onBack={() => setWizardStep(3)}
               onIllustrate={handleIllustrateSelectedStyle}
             />
           )}
-        </main>
+          </main>
+        </>
       )}
 
       {/* View 2: Live Editable 4-Panel Studio Canvas */}
       {activeView === 'studio' && activeCard && (
         <StudioCanvas
           card={activeCard}
+          isPersistedInLibrary={savedCards.some((c) => c.id === activeCard.id)}
           onUpdateCard={setActiveCard}
           onSaveCard={handleSaveCard}
           onOpenBilling={() => setShowBilling(true)}
@@ -551,13 +787,25 @@ export function App() {
       )}
 
       {/* Modals & Drawers */}
+      {showAuthGate && (
+        <AuthGateModal
+          onSignInWithGoogle={handleAuthGateSignIn}
+          onClose={() => {
+            setShowAuthGate(false);
+            setPendingAction(null);
+          }}
+        />
+      )}
+
       {showVault && (
         <KeyVaultModal
           vault={vault}
           onSave={(updated) => {
-            saveByokVault(updated);
-            setVault(updated);
-            showToast('BYOK API keys saved locally in browser storage.');
+            requireGoogleAuth(() => {
+              saveByokVault(updated);
+              setVault(updated);
+              showToast('BYOK API keys saved locally in browser storage.');
+            });
           }}
           onClose={() => setShowVault(false)}
         />
@@ -574,10 +822,7 @@ export function App() {
         <SavedLibraryDrawer
           cards={savedCards}
           activeCardId={activeCard?.id}
-          onSelectCard={(card) => {
-            setActiveCard(card);
-            setActiveView('studio');
-          }}
+          onSelectCard={handleOpenSavedCard}
           onDeleteCard={handleDeleteCard}
           onClose={() => setShowLibrary(false)}
         />

@@ -11,19 +11,22 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   orderBy,
   query,
   setDoc,
   deleteDoc,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebase';
+import { ref as storageRef, uploadString, getDownloadURL } from 'firebase/storage';
+import { db, isFirebaseConfigured, storage } from './firebase';
 import type {
   ByokKeyVault,
   CardDocument,
   CreditLedgerEntry,
   RecipientProfile,
   UserSession,
+  WorkspaceSessionDraft,
 } from '../types/card';
 
 const KEYS_STORAGE_KEY = 'cardcraftai_byok_vault_v1';
@@ -31,31 +34,28 @@ const PROFILES_STORAGE_KEY = 'cardcraftai_profiles_v2';
 const CARDS_STORAGE_KEY = 'cardcraftai_cards_v1';
 const LEDGER_STORAGE_KEY = 'cardcraftai_ledger_v1';
 
-/** Default starter recipient profiles so Demo Mode feels immediately alive. */
-export const DEFAULT_DEMO_PROFILES: RecipientProfile[] = [
-  {
-    id: 'demo-mom',
-    name: 'Mom',
+/**
+ * Empty starter recipient profiles so fresh accounts begin with a clean slate
+ * instead of pre-populated demo family profiles.
+ */
+export const DEFAULT_DEMO_PROFILES: RecipientProfile[] = [];
+
+/**
+ * Factory helper that builds a fresh, blank RecipientProfile anchored to 'Mom'
+ * so the 14 relationship placeholder carousels are immediately ready to browse.
+ */
+export function createBlankRecipientProfile(senderSignature = ''): RecipientProfile {
+  return {
+    id: `profile-${Date.now()}`,
+    name: '',
     relationship: 'Mom',
-    ageOrStage: 'retired gardener & meat eating vegetarian',
-    interests:
-      'Experimental cooking that doesnt always work out, terrible netflix slop drama, spoiling the wild animals in the backyard (cardinal, nuthatch, squirrels, inevitably the rat at night via leftovers)',
-    insideJokes:
-      'Always says "I don\'t want anything" and then hangs the uber ramen packaging as an art deco on the wall',
-    senderSignature: 'Love, Jared',
+    ageOrStage: '',
+    interests: '',
+    insideJokes: '',
+    senderSignature,
     updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'demo-dad',
-    name: 'Dad',
-    relationship: 'Dad',
-    ageOrStage: '65, thermostat guardian',
-    interests: 'grilling in winter, WWII documentaries, Home Depot runs',
-    insideJokes: 'Can hear someone touch the thermostat from two floors away',
-    senderSignature: 'Your favorite kid',
-    updatedAt: new Date().toISOString(),
-  },
-];
+  };
+}
 
 /** Reads the client-only BYOK API Key Vault from localStorage. */
 export function loadByokVault(): ByokKeyVault {
@@ -122,18 +122,47 @@ export async function loadRecipientProfiles(session: UserSession): Promise<Recip
   }
 }
 
-/** Persists a recipient profile to Firestore or localStorage. */
+/**
+ * Recursively strips `undefined` fields before writing to Cloud Firestore.
+ * Firestore rejects any document containing explicit `undefined` values.
+ */
+function stripUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** Persists a recipient profile to Firestore (+ Firebase Storage for reference photos) or localStorage. */
 export async function saveRecipientProfile(
   session: UserSession,
   profile: RecipientProfile
 ): Promise<void> {
   if (useCloudFirestore(session) && db) {
-    await setDoc(doc(db, 'users', session.uid, 'profiles', profile.id), profile, { merge: true });
+    let uploadedPhotos = profile.referencePhotos;
+    if (Array.isArray(profile.referencePhotos) && profile.referencePhotos.length > 0) {
+      const resolved = await Promise.all(
+        profile.referencePhotos.map((photo, idx) =>
+          uploadArtworkIfDataUrl(session.uid, `profile-${profile.id}`, `ref-${idx}`, photo)
+        )
+      );
+      uploadedPhotos = resolved.filter((u): u is string => Boolean(u));
+    }
+    const cloudProfile: RecipientProfile = stripUndefined({
+      ...profile,
+      referencePhotos: uploadedPhotos,
+    });
+    await setDoc(doc(db, 'users', session.uid, 'profiles', profile.id), cloudProfile, {
+      merge: true,
+    });
     return;
   }
   const existing = await loadRecipientProfiles(session);
   const filtered = existing.filter((p) => p.id !== profile.id);
-  localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify([profile, ...filtered]));
+  try {
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify([profile, ...filtered]));
+  } catch {
+    // Strip photos only if localStorage quota is full in offline Demo Mode
+    const slim = { ...profile, referencePhotos: undefined };
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify([slim, ...filtered]));
+  }
 }
 
 /** Loads all saved greeting cards for the user. */
@@ -155,10 +184,95 @@ export async function loadSavedCards(session: UserSession): Promise<CardDocument
   }
 }
 
-/** Saves or updates a card document in Firestore or localStorage (quota-safe auto-pruning). */
+/**
+ * Uploads a large `data:image/...` artwork string to Firebase Storage under
+ * `users/{uid}/cards/{cardId}/{panelKey}` and returns its HTTPS download URL.
+ * Keeping binary artwork in Storage avoids Firestore's 1 MB document size limit.
+ */
+async function uploadArtworkIfDataUrl(
+  uid: string,
+  cardId: string,
+  panelKey: string,
+  dataUrl?: string
+): Promise<string | undefined> {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
+  // Small inline SVG accents (<150 KB) can safely live in Firestore directly
+  if (dataUrl.startsWith('data:image/svg+xml') && dataUrl.length < 150_000) {
+    return dataUrl;
+  }
+  if (!storage) return dataUrl;
+  try {
+    const fileRef = storageRef(storage, `users/${uid}/cards/${cardId}/${panelKey}`);
+    await uploadString(fileRef, dataUrl, 'data_url');
+    return await getDownloadURL(fileRef);
+  } catch (err) {
+    console.warn(`Firebase Storage upload failed for ${panelKey}:`, err);
+    // Fallback: compress oversized raster image to a lightweight JPEG (<450 KB) so Firestore save still succeeds
+    return await compressDataUrlForFirestore(dataUrl);
+  }
+}
+
+/** Compresses a large base64 raster image to a print-usable JPEG under Firestore's 1 MB limit. */
+async function compressDataUrlForFirestore(dataUrl: string): Promise<string | undefined> {
+  if (typeof document === 'undefined' || dataUrl.length < 750_000) return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1024;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(undefined);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => resolve(undefined);
+    img.src = dataUrl;
+  });
+}
+
+/** Saves or updates a card document in Firestore (+ Firebase Storage for artwork) or localStorage. */
 export async function saveCardDocument(session: UserSession, card: CardDocument): Promise<void> {
   if (useCloudFirestore(session) && db) {
-    await setDoc(doc(db, 'users', session.uid, 'cards', card.id), card, { merge: true });
+    // Offload heavy Nano Banana PNGs and optional style/scene reference images to Firebase Storage
+    // so the Firestore document stays compact and well below the 1 MB document size limit.
+    const [frontUrl, insideLeftUrl, insideRightUrl, backUrl, uploadedStyleRefs, uploadedSceneRefs] =
+      await Promise.all([
+        uploadArtworkIfDataUrl(session.uid, card.id, 'front', card.panels.front.artworkDataUrl),
+        uploadArtworkIfDataUrl(session.uid, card.id, 'insideLeft', card.panels.insideLeft.artworkDataUrl),
+        uploadArtworkIfDataUrl(session.uid, card.id, 'insideRight', card.panels.insideRight.artworkDataUrl),
+        uploadArtworkIfDataUrl(session.uid, card.id, 'back', card.panels.back.artworkDataUrl),
+        card.styleReferenceImages?.length
+          ? Promise.all(
+              card.styleReferenceImages.map((img, idx) =>
+                uploadArtworkIfDataUrl(session.uid, card.id, `style-ref-${idx}`, img)
+              )
+            )
+          : Promise.resolve(undefined),
+        card.sceneReferenceImages?.length
+          ? Promise.all(
+              card.sceneReferenceImages.map((img, idx) =>
+                uploadArtworkIfDataUrl(session.uid, card.id, `scene-ref-${idx}`, img)
+              )
+            )
+          : Promise.resolve(undefined),
+      ]);
+
+    const cloudCard: CardDocument = stripUndefined({
+      ...card,
+      styleReferenceImages: uploadedStyleRefs?.filter((u): u is string => Boolean(u)),
+      sceneReferenceImages: uploadedSceneRefs?.filter((u): u is string => Boolean(u)),
+      panels: {
+        front: { ...card.panels.front, artworkDataUrl: frontUrl },
+        insideLeft: { ...card.panels.insideLeft, artworkDataUrl: insideLeftUrl },
+        insideRight: { ...card.panels.insideRight, artworkDataUrl: insideRightUrl },
+        back: { ...card.panels.back, artworkDataUrl: backUrl },
+      },
+    });
+
+    await setDoc(doc(db, 'users', session.uid, 'cards', card.id), cloudCard, { merge: true });
     return;
   }
   const existing = await loadSavedCards(session);
@@ -234,4 +348,51 @@ export async function appendCreditLedgerEntry(
   const updated = [entry, ...existing];
   localStorage.setItem(LEDGER_STORAGE_KEY, JSON.stringify(updated));
   return updated;
+}
+
+const WORKSPACE_DRAFT_KEY = 'cardcraftai_active_draft_v1';
+
+/** Loads the user's synced wizard/brainstorm draft from Cloud Firestore (or localStorage). */
+export async function loadWorkspaceDraft(
+  session: UserSession
+): Promise<Partial<WorkspaceSessionDraft> | null> {
+  if (useCloudFirestore(session) && db) {
+    try {
+      const snap = await getDoc(doc(db, 'users', session.uid, 'workspace', 'activeDraft'));
+      if (snap.exists()) {
+        return snap.data() as Partial<WorkspaceSessionDraft>;
+      }
+    } catch (err) {
+      console.warn('Firestore workspace draft load failed; falling back to localStorage.', err);
+    }
+  }
+  try {
+    const raw = localStorage.getItem(WORKSPACE_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as Partial<WorkspaceSessionDraft>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persists the user's full wizard + Writers' Room brainstorm state to Firestore & localStorage. */
+export async function saveWorkspaceDraft(
+  session: UserSession,
+  draft: WorkspaceSessionDraft
+): Promise<void> {
+  try {
+    localStorage.setItem(WORKSPACE_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // ignore quota errors
+  }
+  if (useCloudFirestore(session) && db) {
+    try {
+      await setDoc(
+        doc(db, 'users', session.uid, 'workspace', 'activeDraft'),
+        stripUndefined(draft),
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn('Firestore workspace draft save failed:', err);
+    }
+  }
 }

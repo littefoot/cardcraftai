@@ -19,6 +19,7 @@ import type {
   ArtStyleId,
   ByokKeyVault,
   ComedyFormatFocus,
+  ComedyFormatRequest,
   CreativeBrief,
   JokeConcept,
   ModelRouteId,
@@ -35,8 +36,51 @@ export interface PipelineInput {
   modelRoute: ModelRouteId;
   layoutPresetId: string;
   artStyle: ArtStyleId;
+  /** User-entered custom art style name/description when `artStyle === 'custom-other'`. */
+  customArtStyle?: string;
+  /** Optional Role 2 style reference images (up to 2) guiding brushwork & palette. */
+  styleReferenceImages?: string[];
+  /** Optional Role 3 scene/setting reference photos (up to 3) guiding background environment. */
+  sceneReferenceImages?: string[];
   comedyFormat?: ComedyFormatFocus;
+  formatPlan?: ComedyFormatRequest[];
   vault: ByokKeyVault;
+}
+
+/**
+ * Resolves the effective art style metadata (label, description, and fallback palette)
+ * for both curated presets and the free-text `custom-other` style option.
+ */
+function resolveArtStyleMeta(
+  artStyle: ArtStyleId,
+  customArtStyle?: string
+): { label: string; description: string; swatches: [string, string, string] } {
+  if (artStyle === 'custom-other') {
+    const trimmed = customArtStyle?.trim();
+    return {
+      label: trimmed || 'Custom Editorial Illustration',
+      description: trimmed
+        ? `Custom artistic medium and aesthetic requested by the user: ${trimmed}`
+        : 'Bespoke hand-crafted greeting card illustration medium',
+      swatches: ['#ffffff', '#737373', '#171717'],
+    };
+  }
+  const found = ART_STYLES.find((s) => s.id === artStyle) || ART_STYLES[0];
+  return {
+    label: found.label,
+    description: found.description,
+    swatches: found.swatches,
+  };
+}
+
+/**
+ * Builds the strict Anti-Character-Leakage Guardrail injected into both Stage 3
+ * (Art Director) and Stage 4 (Nano Banana Illustrator) so franchise-inspired
+ * style presets copy ONLY the rendering medium and never hallucinate copyrighted
+ * characters into the recipient's personal story.
+ */
+function buildAntiLeakageGuardrail(styleLabel: string): string {
+  return `STYLE MEDIUM ONLY — STRICT RULE: Emulate ONLY the artistic medium, brushwork, linework, cel-shading, color palette, and lighting of ${styleLabel}. NEVER insert recognizable copyrighted franchise characters (e.g. no Studio Ghibli creatures/Totoro/Spirited Away characters, no Goku/Dragon Ball characters, no Naruto shinobi characters, no Pixar movie characters) unless the recipient's story explicitly names them. Depict ONLY the recipient's own story, pets, and scene.`;
 }
 
 interface LlmCallResult<T> {
@@ -357,26 +401,41 @@ export async function runWritersRoomAgent(
   source: LlmCallResult<{ concepts: JokeConcept[] }>['source'];
   errorNote?: string;
 }> {
-  const { recipient, occasion, vibe, comedyFormat = 'mixed-buffet' } = input;
+  const { recipient, occasion, vibe, formatPlan } = input;
   const relLabel =
     recipient.relationship === 'Custom'
       ? recipient.customRelationship || 'Friend'
       : recipient.relationship;
 
-  const formatDirective: Record<ComedyFormatFocus, string> = {
-    'mixed-buffet':
-      'Generate EXACTLY 6 distinct concepts—one in each format: (1) Observational Twist / Satirical Review, (2) Short Funny Rhyming Poem or Limerick, (3) "Roses are red, violets are blue..." Parody, (4) Classic Setup-Punchline ("Why did the..." / one-liner riddle), (5) Deadpan Official Notice / Award Certificate, (6) Sweet-Then-Savage Misdirection.',
-    'poem-limerick':
-      'Generate 6 distinct short rhyming poems, limericks, and haiku-twist greeting cards (front = first couplet/setup, inside = hilarious rhyming payoff).',
-    'roses-are-red':
-      'Generate 6 distinct "Roses are red..." parody cards (front = "Roses are red, [clever line]...", inside = unexpected rhyming punchline tailored to their quirks).',
-    'classic-setup':
-      'Generate 6 distinct classic joke formats ("Why did the...", "What do you call...", "Knock knock", and crisp one-liner setups on the front with killer inside punchlines).',
-    'official-notice':
-      'Generate 6 distinct deadpan official notices, Michelin reviews, municipal warnings, or tongue-in-cheek awards tailored to their quirks.',
-    'observational-roast':
-      'Generate 6 distinct sharp stand-up observational roasts and affectionate burns tailored to their exact hobbies and inside jokes.',
+  const formatDescriptions: Record<Exclude<ComedyFormatFocus, 'mixed-buffet'>, string> = {
+    'poem-limerick': 'Short Funny Rhyming Poem or Limerick (front = setup couplet, inside = rhyming payoff)',
+    'roses-are-red': '"Roses are red..." Parody (front = "Roses are red, [clever line]...", inside = unexpected rhyming twist)',
+    'classic-setup': 'Classic Setup-Punchline Joke ("Why did the...", "What do you call...", or crisp one-liner riddle)',
+    'official-notice': 'Deadpan Official Notice / Review / Warning Label / Award Certificate',
+    'observational-roast': 'Sharp Stand-Up Observational Roast tailored to their exact quirks',
+    'misdirection-twist': 'Sweet-Then-Savage Misdirection (innocent setup on front, hilarious twist inside)',
   };
+
+  // Build exact count breakdown from the user's multi-select checklist (default: 1 of each = 6 total)
+  const activePlan: ComedyFormatRequest[] =
+    formatPlan && formatPlan.length > 0
+      ? formatPlan
+      : [
+          { format: 'poem-limerick', count: 1 },
+          { format: 'roses-are-red', count: 1 },
+          { format: 'classic-setup', count: 1 },
+          { format: 'official-notice', count: 1 },
+          { format: 'observational-roast', count: 1 },
+          { format: 'misdirection-twist', count: 1 },
+        ];
+
+  const totalRequested = Math.min(
+    12,
+    activePlan.reduce((sum, item) => sum + Math.max(1, item.count), 0)
+  );
+  const breakdownText = activePlan
+    .map((item) => `- EXACTLY ${item.count} in format: ${formatDescriptions[item.format]}`)
+    .join('\n');
 
   const systemPrompt = `You are Stage 2 (Writers' Room Agent) for CardCraft AI—think New Yorker cartoonist meets Hallmark Shoebox meets sharp stand-up comedy writer.
 CRITICAL RULES:
@@ -384,7 +443,7 @@ CRITICAL RULES:
 2. Write GENUINE jokes with comedic structure: Front Cover = crisp, intriguing setup (6-18 words max); Inside Right = unexpected twist/punchline + natural ${occasion} wish.
 3. Tailor every joke specifically to the recipient's age (${recipient.ageOrStage || 'Adult'}), relationship (${relLabel}), interests, and inside jokes.
 4. Match the requested vibe ("${vibe}") authentically—if Funny/Roast/Vulgar, be actually witty and bold, never generic corporate fluff.
-5. ${formatDirective[comedyFormat]}`;
+5. Generate EXACTLY ${totalRequested} distinct concepts following this exact breakdown:\n${breakdownText}`;
 
   const userPrompt = `Creative Brief: ${JSON.stringify(brief)}
 Recipient: ${recipient.name} (${relLabel}), Age/Stage: ${recipient.ageOrStage || 'Adult'}.
@@ -408,8 +467,8 @@ Return ONLY valid JSON:
 }`;
 
   const res = await callStructuredLlm<{ concepts: JokeConcept[] }>(input, systemPrompt, userPrompt);
-  if (res.data && Array.isArray(res.data.concepts) && res.data.concepts.length >= 2) {
-    return { concepts: res.data.concepts.slice(0, 6), source: res.source };
+  if (res.data && Array.isArray(res.data.concepts) && res.data.concepts.length >= 1) {
+    return { concepts: res.data.concepts.slice(0, totalRequested), source: res.source };
   }
 
   // Fallback local demo jokes (used only when no API key is configured)
@@ -496,10 +555,24 @@ export async function runArtDirectorAgent(
   errorNote?: string;
 }> {
   const layout = LAYOUT_PRESETS.find((p) => p.id === input.layoutPresetId) || LAYOUT_PRESETS[0];
-  const style = ART_STYLES.find((s) => s.id === input.artStyle) || ART_STYLES[0];
+  const style = resolveArtStyleMeta(input.artStyle, input.customArtStyle);
+  const antiLeakageRule = buildAntiLeakageGuardrail(style.label);
 
-  const systemPrompt =
-    'You are Stage 3 (Art Director Agent) for CardCraft AI. Design a studio-quality, print-ready greeting card illustration brief for Nano Banana image generation. Always enforce ZERO text inside the generated illustration and reserve clean negative space in the safeTextZone so live browser typography overlays cleanly.';
+  const systemPrompt = [
+    'You are Stage 3 (Art Director Agent) for CardCraft AI. Design a studio-quality, print-ready greeting card illustration brief for Nano Banana image generation. Always enforce ZERO text inside the generated illustration and reserve clean negative space in the safeTextZone so live browser typography overlays cleanly.',
+    antiLeakageRule,
+  ].join(' ');
+
+  const refHints: string[] = [];
+  if (input.recipient.referencePhotos?.length) {
+    refHints.push('User attached character likeness photo(s) of the recipient/pets to feature as the subject.');
+  }
+  if (input.styleReferenceImages?.length) {
+    refHints.push('User attached visual art style reference image(s) whose brushwork and palette will be emulated.');
+  }
+  if (input.sceneReferenceImages?.length) {
+    refHints.push('User attached scene/setting reference photo(s) to use as the background environment.');
+  }
 
   const userPrompt = `Create a print-ready storyboard for this greeting card:
 Front Setup Text: "${selectedConcept.frontHeadline}"
@@ -508,11 +581,12 @@ Layout: ${layout.name} (safeTextZone: ${layout.safeTextZone})
 Art Style: ${style.label} (${style.description})
 Occasion: ${input.occasion}, Vibe: ${input.vibe}
 Recipient Interests: ${input.recipient.interests || 'classic stationery'}
+${refHints.length ? `Multimodal References: ${refHints.join(' ')}\n` : ''}${antiLeakageRule}
 
 Return ONLY valid JSON:
 {
   "layoutName": "${layout.name}",
-  "frontScenePrompt": "Vivid, charming, specific visual illustration scene in ${style.label} style that visually amplifies the joke. Explicitly keep the ${layout.safeTextZone} third clean off-white negative space for text. NO text, letters, or words in the image.",
+  "frontScenePrompt": "Vivid, charming, specific visual illustration scene in ${style.label} style that visually amplifies the joke using ONLY the recipient's own story, pets, and setting (zero copyrighted franchise characters). Explicitly keep the ${layout.safeTextZone} third clean off-white negative space for text. NO text, letters, or words in the image.",
   "insideAccentPrompt": "Minimal spot illustration prompt",
   "palette": ["#hexBg", "#hexAccent", "#hexInk"],
   "safeTextZone": "${layout.safeTextZone}",
@@ -544,9 +618,58 @@ Return ONLY valid JSON:
  * Invokes the live Gemini / Nano Banana Image Generation REST API using the user's
  * BYOK key (supports both AI Studio `AIza...` and Vertex Express `AQ....` keys).
  */
+/** Converts a data URL or HTTPS image URL into a Gemini `inlineData` part for multimodal prompting. */
+async function resolveInlineImagePart(
+  url: string
+): Promise<{ inlineData: { mimeType: string; data: string } } | null> {
+  try {
+    if (url.startsWith('data:')) {
+      const match = url.match(/^data:([^;]+);base64,(.+)$/);
+      if (!match) return null;
+      return { inlineData: { mimeType: match[1], data: match[2] } };
+    }
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        resolve(result.split(',')[1] || '');
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    if (!base64) return null;
+    return { inlineData: { mimeType: blob.type || 'image/jpeg', data: base64 } };
+  } catch {
+    return null;
+  }
+}
+
+/** Grouped 3-role multimodal reference images sent to Nano Banana. */
+interface MultimodalReferenceGroups {
+  /** Role 1: Photos of the recipient or pets for stylized character likeness. */
+  characterPhotos?: string[];
+  /** Role 2: Artwork/illustrations whose brushwork and color palette should be emulated. */
+  styleImages?: string[];
+  /** Role 3: Environment/location photos to use as the background setting. */
+  sceneImages?: string[];
+}
+
+type GeminiContentPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
+/**
+ * Invokes the live Gemini / Nano Banana Image Generation REST API with interleaved
+ * 3-role multimodal reference labels so the model accurately separates subject likeness,
+ * visual rendering style, and background setting.
+ */
 async function callNanoBananaImageApi(
   apiKey: string,
-  prompt: string
+  prompt: string,
+  references: MultimodalReferenceGroups = {}
 ): Promise<{ dataUrl: string | null; modelUsed?: string; errorNote?: string }> {
   const initialModels = [
     'gemini-2.5-flash-image',
@@ -558,6 +681,46 @@ async function callNanoBananaImageApi(
   const modelsToTry = Array.from(new Set([...initialModels, ...discovered]));
   const errors: string[] = [];
 
+  // Resolve each reference role concurrently into base64 `inlineData` parts
+  const [characterParts, styleParts, sceneParts] = await Promise.all([
+    Promise.all((references.characterPhotos || []).slice(0, 4).map((u) => resolveInlineImagePart(u))),
+    Promise.all((references.styleImages || []).slice(0, 2).map((u) => resolveInlineImagePart(u))),
+    Promise.all((references.sceneImages || []).slice(0, 3).map((u) => resolveInlineImagePart(u))),
+  ]);
+
+  const validCharParts = characterParts.filter(
+    (p): p is { inlineData: { mimeType: string; data: string } } => Boolean(p)
+  );
+  const validStyleParts = styleParts.filter(
+    (p): p is { inlineData: { mimeType: string; data: string } } => Boolean(p)
+  );
+  const validSceneParts = sceneParts.filter(
+    (p): p is { inlineData: { mimeType: string; data: string } } => Boolean(p)
+  );
+
+  // Interleave explicit role headers immediately before each image group so Nano Banana
+  // knows exactly which photo controls subject likeness vs. brushwork vs. background setting.
+  const requestParts: GeminiContentPart[] = [];
+  if (validCharParts.length > 0) {
+    requestParts.push({
+      text: 'ROLE 1 — CHARACTER LIKENESS REFERENCE (draw this person/pet as the subject):',
+    });
+    requestParts.push(...validCharParts);
+  }
+  if (validStyleParts.length > 0) {
+    requestParts.push({
+      text: 'ROLE 2 — VISUAL ART STYLE REFERENCE (copy ONLY the brushwork, color palette, and rendering style from this image, NOT its subject):',
+    });
+    requestParts.push(...validStyleParts);
+  }
+  if (validSceneParts.length > 0) {
+    requestParts.push({
+      text: 'ROLE 3 — SCENE / SETTING REFERENCE (use this environment/location/props as the background setting):',
+    });
+    requestParts.push(...validSceneParts);
+  }
+  requestParts.push({ text: prompt });
+
   for (const model of modelsToTry) {
     for (const endpoint of buildGeminiEndpoints(model, apiKey)) {
       try {
@@ -565,7 +728,7 @@ async function callNanoBananaImageApi(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
+            contents: [{ parts: requestParts }],
             generationConfig: {
               responseModalities: ['TEXT', 'IMAGE'],
             },
@@ -615,7 +778,7 @@ export async function runIllustratorAgent(
   source: 'nano-banana-3' | 'studio-vector';
   errorNote?: string;
 }> {
-  const style = ART_STYLES.find((s) => s.id === input.artStyle) || ART_STYLES[0];
+  const style = resolveArtStyleMeta(input.artStyle, input.customArtStyle);
   const [bg, accent, ink] = storyboard.palette;
   const zone = storyboard.safeTextZone;
 
@@ -640,14 +803,42 @@ export async function runIllustratorAgent(
         ? 'Keep the BOTTOM 36% of the vertical 4:5 portrait canvas (centered 68% width, 16% inset from left and right edges) completely clean, bright off-white cotton paper negative space with no busy elements or overlapping borders so dark typography sits cleanly inside it. Anchor the rich illustration in the upper 60%.'
         : 'Frame the illustration as an airy, elegant border around the outer 15% edges, leaving a generous, completely clean, bright off-white paper negative-space opening in the CENTER (at least 70% wide by 45% tall) so centered typography sits cleanly inside with zero overlap.';
 
+    const refPhotos = input.recipient.referencePhotos || [];
+    const styleRefs = input.styleReferenceImages || [];
+    const sceneRefs = input.sceneReferenceImages || [];
+    const antiLeakageRule = buildAntiLeakageGuardrail(style.label);
+
+    const likenessNote =
+      refPhotos.length > 0
+        ? `Character Likeness (Role 1): Incorporate the attached character reference photo(s) of ${input.recipient.name || input.recipient.relationship} as a charming, recognizable stylized subject in ${style.label} style.`
+        : '';
+    const styleRefNote =
+      styleRefs.length > 0
+        ? 'Style Reference (Role 2): Closely match the brushwork, ink weight, texture, and color palette of the attached visual style reference image(s), without copying their original subject.'
+        : '';
+    const sceneRefNote =
+      sceneRefs.length > 0
+        ? 'Scene Reference (Role 3): Set the illustration inside the environment, architecture, and props shown in the attached scene/setting reference photo(s).'
+        : '';
+
     const fullImagePrompt = [
       `Design a museum-quality boutique printed greeting card front cover illustration in ${style.label} style (${style.description}).`,
+      antiLeakageRule,
       `Scene direction: ${storyboard.frontScenePrompt}`,
+      likenessNote,
+      styleRefNote,
+      sceneRefNote,
       `Composition & Print Safe Zone: Vertical greeting card aspect ratio (4:5). Light, warm off-white archival stationery background (${bg}) with refined accents (${accent}, ${ink}). ${safeSpaceDirective}`,
       'CRITICAL REQUIREMENT: Render ZERO text, ZERO letters, ZERO numbers, ZERO speech bubbles, and ZERO watermarks anywhere in the image. Pure illustration only.',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
 
-    const liveImg = await callNanoBananaImageApi(imageKey, fullImagePrompt);
+    const liveImg = await callNanoBananaImageApi(imageKey, fullImagePrompt, {
+      characterPhotos: refPhotos,
+      styleImages: styleRefs,
+      sceneImages: sceneRefs,
+    });
     if (liveImg.dataUrl) {
       return {
         frontArtworkUrl: liveImg.dataUrl,

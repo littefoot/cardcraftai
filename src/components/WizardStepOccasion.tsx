@@ -87,7 +87,14 @@ export function WizardStepOccasion({
                     : 'border border-neutral-200 bg-[#fbfbfd] hover:border-neutral-400'
                 }`}
               >
-                <div className="text-xs font-semibold text-neutral-950">{item.id}</div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-semibold text-neutral-950">{item.id}</span>
+                  {item.id === 'Funny' && (
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                      Recommended
+                    </span>
+                  )}
+                </div>
                 <p className="mt-1 text-[11px] leading-snug text-neutral-600">{item.description}</p>
               </button>
             );
@@ -139,9 +146,15 @@ export function WizardStepOccasion({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-neutral-950">{route.label}</span>
-                  <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
-                    {route.badge}
-                  </span>
+                  {route.id === 'gemini-neon' ? (
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                      Recommended
+                    </span>
+                  ) : (
+                    <span className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
+                      {route.badge}
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-600">
                   {route.description}

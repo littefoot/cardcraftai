@@ -11,11 +11,12 @@ import {
   AlignLeft,
   AlignRight,
   Check,
+  Loader2,
   Printer,
   Save,
   Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CARD_FONTS } from '../data/presets';
 import type {
   CardDocument,
@@ -27,6 +28,7 @@ import type {
 
 interface StudioCanvasProps {
   card: CardDocument;
+  isPersistedInLibrary: boolean;
   onUpdateCard: (updated: CardDocument) => void;
   onSaveCard: (card: CardDocument) => Promise<void>;
   onOpenBilling: () => void;
@@ -44,13 +46,33 @@ const INK_SWATCHES = ['#0a0a0a', '#262626', '#1e3a5f', '#7c2d12', '#14532d', '#8
 
 export function StudioCanvas({
   card,
+  isPersistedInLibrary,
   onUpdateCard,
   onSaveCard,
   onOpenBilling,
   onGoToPrint,
 }: StudioCanvasProps) {
   const [activePanelId, setActivePanelId] = useState<PanelId>('front');
-  const [savedToast, setSavedToast] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  // Fingerprint editable card state so Save button disables cleanly when current version is already saved
+  const cardFingerprint = useMemo(
+    () => JSON.stringify({ title: card.title, unbranded: card.unbranded, panels: card.panels }),
+    [card.title, card.unbranded, card.panels]
+  );
+  const [savedFingerprint, setSavedFingerprint] = useState<string>(() =>
+    isPersistedInLibrary ? cardFingerprint : ''
+  );
+
+  // Sync savedFingerprint when switching to a different saved card
+  useEffect(() => {
+    setSavedFingerprint(isPersistedInLibrary ? cardFingerprint : '');
+    setSaveError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card.id, isPersistedInLibrary]);
+
+  const isAlreadySaved = Boolean(savedFingerprint && savedFingerprint === cardFingerprint);
 
   const panel = card.panels[activePanelId];
   const fontMeta = CARD_FONTS.find((f) => f.id === panel.style.fontFamily) || CARD_FONTS[0];
@@ -73,9 +95,17 @@ export function StudioCanvas({
   };
 
   const handleSave = async () => {
-    await onSaveCard(card);
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 1800);
+    if (saving || isAlreadySaved) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSaveCard(card);
+      setSavedFingerprint(cardFingerprint);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed — check connection.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const justifyClass =
@@ -116,14 +146,25 @@ export function StudioCanvas({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={saving || isAlreadySaved}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-800 hover:border-neutral-950"
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+              isAlreadySaved
+                ? 'cursor-default border border-neutral-200 bg-neutral-100 text-neutral-400'
+                : 'border border-neutral-950 bg-white text-neutral-950 hover:bg-neutral-50 disabled:opacity-50'
+            }`}
           >
-            {savedToast ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
-            {savedToast ? 'Saved' : 'Save Card'}
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : isAlreadySaved ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
+            )}
+            {saving ? 'Saving...' : isAlreadySaved ? 'Saved' : 'Save Changes'}
           </button>
           <button
             type="button"
@@ -135,6 +176,12 @@ export function StudioCanvas({
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800">
+          {saveError}
+        </div>
+      )}
 
       {/* Main Split: Hero Card Canvas (Left) + Typography Inspector (Right) */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

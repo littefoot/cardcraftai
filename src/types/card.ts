@@ -33,6 +33,8 @@ export interface RecipientProfile {
   interests: string;
   insideJokes: string;
   senderSignature: string;
+  /** Optional reference photos of the recipient (or pets) for stylized Nano Banana likeness. */
+  referencePhotos?: string[];
   updatedAt: string;
 }
 
@@ -68,13 +70,16 @@ export type ArtStyleId =
   | 'acrylic-impasto'
   | '3d-pixar'
   | 'anime-ghibli'
+  | 'dragonball-z'
+  | 'naruto-anime'
   | 'new-yorker-ink'
   | 'bold-risograph'
   | '90s-comic'
   | '3d-claymation'
   | 'mid-century-vintage'
   | 'woodblock-ukiyoe'
-  | 'pop-art-screenprint';
+  | 'pop-art-screenprint'
+  | 'custom-other';
 
 /** Optional comedy structure focus for Stage 2 Writers' Room brainstorming. */
 export type ComedyFormatFocus =
@@ -83,7 +88,14 @@ export type ComedyFormatFocus =
   | 'roses-are-red'
   | 'classic-setup'
   | 'official-notice'
-  | 'observational-roast';
+  | 'observational-roast'
+  | 'misdirection-twist';
+
+/** Multi-select format + count specification for Stage 2 Writers' Room. */
+export interface ComedyFormatRequest {
+  format: Exclude<ComedyFormatFocus, 'mixed-buffet'>;
+  count: number;
+}
 
 /** Identifier for the four physical panels of a folded greeting card. */
 export type PanelId = 'front' | 'insideLeft' | 'insideRight' | 'back';
@@ -166,11 +178,42 @@ export interface CardDocument {
   startingMode: StartingMode;
   layoutPresetId: string;
   artStyle: ArtStyleId;
+  /** User-typed custom style name/description when `artStyle === 'custom-other'`. */
+  customArtStyle?: string;
+  /** Optional style reference images (up to 2) guiding brushwork, palette, and medium. */
+  styleReferenceImages?: string[];
+  /** Optional scene/setting reference photos (up to 3) guiding background environment/props. */
+  sceneReferenceImages?: string[];
   foldFormat: FoldFormat;
   duplexFlipEdge: DuplexFlipEdge;
   /** False in Tier A (shows subtle Protoss colophon); true after $2/$5 Helcim unlock. */
   unbranded: boolean;
+  /** Saved Writers' Room brainstorm concepts so users can revisit or re-illustrate later. */
+  brainstormConcepts?: JokeConcept[];
+  selectedConceptId?: string;
   panels: Record<PanelId, CardPanelData>;
+}
+
+/** Full cross-device wizard + brainstorm session snapshot persisted per user. */
+export interface WorkspaceSessionDraft {
+  recipient: RecipientProfile;
+  occasion: Occasion;
+  vibe: Vibe;
+  modelRoute: ModelRouteId;
+  startingMode: StartingMode;
+  layoutPresetId: string;
+  artStyle: ArtStyleId;
+  /** User-typed custom style name/description when `artStyle === 'custom-other'`. */
+  customArtStyle?: string;
+  /** Optional style reference images (up to 2) persisted in workspace draft. */
+  styleReferenceImages?: string[];
+  /** Optional scene/setting reference photos (up to 3) persisted in workspace draft. */
+  sceneReferenceImages?: string[];
+  wizardStep: 1 | 2 | 3 | 4;
+  brainstormConcepts: JokeConcept[];
+  selectedConceptId: string;
+  activeCardId?: string;
+  updatedAt: string;
 }
 
 /** Client-side BYOK API Key Vault (stored strictly in localStorage, never Firestore). */
