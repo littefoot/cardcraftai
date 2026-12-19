@@ -312,7 +312,7 @@ export function StudioCanvas({
                 type="text"
                 value={panel.footer}
                 onChange={(e) => updatePanel({ footer: e.target.value })}
-                placeholder="e.g., Love, Jared"
+                placeholder="e.g., Love, Alex"
                 className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none"
               />
             </div>

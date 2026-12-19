@@ -37,7 +37,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
     ],
     senderSignature: [
       'Love, your favorite child',
-      'Love, Jared',
+      'Love, Alex',
       'Forever your unpaid tech support',
       'Love you more than you love clearance plants',
     ],
@@ -65,7 +65,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
       'Your favorite kid (don\'t tell the others)',
       'Promising not to touch the thermostat',
       'Love, your slightly-late-to-the-airport kid',
-      'Love, Jared',
+      'Love, Alex',
     ],
   },
   Brother: {
@@ -141,7 +141,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
     ],
     senderSignature: [
       'Love, your favorite grandchild',
-      'Save me a slice of pie, love Jared',
+      'Save me a slice of pie, love Alex',
       'Your #1 secret-cash recipient',
       'All my love, always',
     ],
@@ -168,7 +168,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
     senderSignature: [
       'Love, your favorite grandkid',
       'Ready for the 1974 fishing story again',
-      'Love always, Jared',
+      'Love always, Sam',
       'Your proud grandchild',
     ],
   },
@@ -271,7 +271,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
     ],
     senderSignature: [
       'Still weirdly obsessed with you',
-      'Love you more than takeout, Jared',
+      'Love you more than takeout, Alex',
       'Yours forever (even when you hog the blanket)',
       'All my love, always',
     ],
@@ -299,7 +299,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
       'Cheers to another chaotic year',
       'Your partner in questionable decisions',
       'Glad we\'re friends so I don\'t have to explain myself',
-      'Best, Jared',
+      'Best, Sam',
     ],
   },
   Coworker: {
@@ -325,7 +325,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
       'Best, your favourite desk neighbour',
       'Surviving another quarter together',
       'Per my last card — cheers!',
-      'Best, Jared',
+      'Best, Sam',
     ],
   },
   Sibling: {
@@ -374,10 +374,10 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
       'Never fails to make the whole room laugh at the right moment',
     ],
     senderSignature: [
-      'Warmly, Jared',
+      'Warmly, Taylor',
       'With huge appreciation',
       'Cheers to you!',
-      'Best, Jared',
+      'Best, Sam',
     ],
   },
 };

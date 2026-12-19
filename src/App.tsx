@@ -72,7 +72,7 @@ const WIZARD_STEPS = [
   { num: 4, label: 'Style & Illustrate' },
 ] as const;
 
-const DRAFT_STORAGE_KEY = 'cardcraftai_active_draft_v1';
+const DRAFT_STORAGE_KEY = 'cardcraftai_active_draft_v2';
 
 interface WizardDraft {
   recipient: RecipientProfile;

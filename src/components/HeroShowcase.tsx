@@ -6,8 +6,11 @@
  *   1. An editorial light-themed split hero introducing the studio with a
  *      smooth-scroll CTA into `#card-wizard`.
  *   2. A horizontally scrollable 5-card interactive folded greeting-card
- *      carousel using CSS 3D `perspective` + `rotateY(-155deg)` cover swing
- *      so visitors can tap/click any card to open it and read the punchline.
+ *      carousel using sharp 0px cardstock geometry (`rounded-none`) and CSS 3D
+ *      `perspective` + hinged `rotateY` cover swing:
+ *      - Rest: `-16deg` (slightly ajar so the white interior & punchline peek out)
+ *      - Hover: `-26deg` (entices the visitor to click/tap open)
+ *      - Open: `-158deg` (swings wide to reveal the full interior punchline)
  */
 import { ArrowDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -15,6 +18,8 @@ import { useRef, useState } from 'react';
 interface ShowcaseCard {
   id: string;
   pill: string;
+  /** Distinct print typography class from `src/index.css` so adjacent cards vary visually. */
+  fontClass: string;
   image: string;
   imageAlt: string;
   frontHeadline: string;
@@ -22,57 +27,71 @@ interface ShowcaseCard {
   insideSignature: string;
 }
 
-/** Five studio-crafted greeting card examples spanning family, romance, and work. */
+/**
+ * Five studio-crafted greeting card examples spanning five distinct visual
+ * mediums (DBZ Anime -> Watercolor -> 3D Claymation -> Bold Risograph ->
+ * Pop Art Screenprint) and five distinct print fonts.
+ */
 const SHOWCASE_CARDS: ShowcaseCard[] = [
-  {
-    id: 'mom-xmas',
-    pill: 'Mom · Xmas',
-    image: '/showcase/card-1-mom-xmas.webp',
-    imageAlt: 'Watercolor cardinal, squirrel, and mouse inspecting a holiday skillet on a snowy railing',
-    frontHeadline: 'The backyard wildlife committee reviewed your holiday gravy.',
-    insidePunchline:
-      'Unanimous verdict: still the best meal of the year—even when the smoke alarm sang backup.',
-    insideSignature: 'Love always, your favorite taste-tester',
-  },
   {
     id: 'dad-xmas',
     pill: 'Dad · Xmas',
-    image: '/showcase/card-2-dad-xmas.webp',
-    imageAlt: 'Ink and sepia editorial illustration of a dad guarding a wall thermostat behind a velvet rope',
-    frontHeadline: 'All I want for Christmas is 71°F without an interrogation.',
+    fontClass: 'font-card-display',
+    image: '/showcase/card-1-dbz-xmas.webp',
+    imageAlt:
+      '1990s cel-shaded shonen anime illustration of a dad in a holiday sweater powering up with golden aura in front of a glowing thermostat',
+    frontHeadline: 'When Dad senses someone touched the thermostat.',
     insidePunchline:
-      'Consider this card my official peace treaty. I brought a sweater. Merry Christmas, Dad!',
+      'Power level: over 9,000. Merry Christmas — I got you a cozy sweater so we can keep the house at a strict 66°F.',
     insideSignature: '— Your perpetually freezing kid',
   },
   {
-    id: 'brother-xmas',
-    pill: 'Brother · Xmas',
-    image: '/showcase/card-3-brother-xmas.webp',
-    imageAlt: 'Sunday comic strip illustration of a guy in an oversized borrowed hoodie surrounded by gifts',
-    frontHeadline: "I didn't buy a sweater—I just returned yours from 2022.",
+    id: 'mom-xmas',
+    pill: 'Mom · Xmas',
+    fontClass: 'font-card-editorial',
+    image: '/showcase/card-1-mom-xmas.webp',
+    imageAlt:
+      'Watercolor cardinal, squirrel, and mouse inspecting a holiday skillet on a snowy railing',
+    frontHeadline: 'The backyard wildlife has submitted their annual Michelin review.',
     insidePunchline:
-      "Okay fine, there's a real present too. Merry Christmas to the world's most patient closet!",
+      'Four stars out of five. The cardinal loved the seeds, the squirrels survived the burnt risotto, and the 2 a.m. rat insists your cooking is visionary. Merry Christmas, Mom!',
+    insideSignature: '— Your favorite taste-tester',
+  },
+  {
+    id: 'family-xmas',
+    pill: 'Family · Xmas',
+    fontClass: 'font-card-hand',
+    image: '/showcase/card-3-claymation-xmas.webp',
+    imageAlt:
+      'Handcrafted 3D claymation miniature scene of two clay characters on a couch staring in horror at a blinking red Wi-Fi router beside a tiny Christmas tree',
+    frontHeadline: 'Surviving 14 minutes when the Wi-Fi went out on Christmas.',
+    insidePunchline:
+      'We had to make actual eye contact and talk about the weather. Truly brave of us. Merry Christmas!',
     insideSignature: '— Your favorite sibling',
   },
   {
     id: 'partner-vday',
     pill: 'Partner · Vday',
+    fontClass: 'font-card-grotesk',
     image: '/showcase/card-4-partner-vday.webp',
-    imageAlt: 'Two-tone vermilion and cobalt risograph print of a cozy couple on a couch with popcorn',
-    frontHeadline: 'Roses are red, our movie queue is deep...',
+    imageAlt:
+      'Two-tone vermilion and cobalt risograph print of a cozy couple on a couch with popcorn',
+    frontHeadline: 'Roses are red, I love you to bits...',
     insidePunchline:
-      "You picked the film, and six minutes in, you're asleep. Still wouldn't share a couch with anyone else.",
-    insideSignature: "Happy Valentine's Day",
+      "Even when you spend 45 minutes picking a Netflix movie and fall asleep during the opening credits. Happy Valentine's Day!",
+    insideSignature: '— Still saving you popcorn',
   },
   {
-    id: 'coworker-bday',
-    pill: 'Coworker · Bday',
-    image: '/showcase/card-5-coworker-bday.webp',
-    imageAlt: 'Mid-century modern gouache illustration of a confetti-filled office mug and birthday cupcake',
-    frontHeadline: 'To the only reason 9 AM standup is survivable.',
+    id: 'friend-bday',
+    pill: 'Friend · Bday',
+    fontClass: 'font-card-mono',
+    image: '/showcase/card-5-popart-bday.webp',
+    imageAlt:
+      'Bold Pop Art screenprint illustration with halftone dots of a cheerful friend dashing out the door with one shoe on, a ringing phone, hairdryer, and birthday gift',
+    frontHeadline: "'I'm 5 minutes away' — sent from the shower.",
     insidePunchline:
-      'May your coffee stay hot, your Slack stay quiet, and every meeting turn into an email today.',
-    insideSignature: 'Happy Birthday from the team!',
+      "Happy Birthday to my favorite chronic time-optimist. Don't worry, we told you the party started an hour early.",
+    insideSignature: '— See you 40 minutes late',
   },
 ];
 
@@ -190,15 +209,27 @@ export function HeroShowcase() {
                     aria-label={`${card.pill} card — ${isOpen ? 'tap to close' : 'tap to open inside'}`}
                     className="group relative block aspect-[4/5] w-full cursor-pointer text-left focus:outline-none"
                   >
-                    {/* Inside Right Page (revealed underneath as the front cover swings open) */}
-                    <div className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-xl rounded-l-[3px] border border-neutral-200 bg-white p-5 shadow-sm">
+                    {/* Inside Right Page (revealed underneath as the front cover swings open; sharp 0px cardstock corners) */}
+                    <div className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-none border border-neutral-300/90 bg-white p-5 shadow-sm">
                       {/* Subtle interior paper fold shadow along the left spine */}
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-y-0 left-0 w-5"
                         style={{
                           background:
-                            'linear-gradient(90deg, rgba(10,10,10,0.08) 0%, rgba(10,10,10,0.02) 45%, transparent 100%)',
+                            'linear-gradient(90deg, rgba(10,10,10,0.09) 0%, rgba(10,10,10,0.025) 45%, transparent 100%)',
+                        }}
+                      />
+
+                      {/* Realistic cast shadow thrown onto the inside page by the slightly-ajar front cover */}
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
+                          isOpen ? 'opacity-0' : 'opacity-100 group-hover:opacity-80'
+                        }`}
+                        style={{
+                          background:
+                            'linear-gradient(90deg, rgba(10,10,10,0.20) 0%, rgba(10,10,10,0.12) 72%, rgba(10,10,10,0.03) 88%, transparent 100%)',
                         }}
                       />
 
@@ -211,8 +242,10 @@ export function HeroShowcase() {
                         </span>
                       </div>
 
-                      <div className="relative my-auto px-1 text-center">
-                        <p className="font-card-editorial text-[15px] leading-relaxed text-neutral-950">
+                      <div className="relative my-auto px-0.5 text-center">
+                        <p
+                          className={`${card.fontClass} text-[14px] leading-relaxed text-neutral-950`}
+                        >
                           {card.insidePunchline}
                         </p>
                       </div>
@@ -222,19 +255,22 @@ export function HeroShowcase() {
                       </p>
                     </div>
 
-                    {/* Hinged 3D Front Cover Leaf (rotates around the left folded spine) */}
+                    {/* Hinged 3D Front Cover Leaf: rests slightly open (-16deg), opens further on hover (-26deg), swings full (-158deg) on tap */}
                     <div
-                      className="absolute inset-0 rounded-r-xl rounded-l-[3px]"
+                      className={`absolute inset-0 rounded-none ${
+                        isOpen
+                          ? '[transform:rotateY(-158deg)]'
+                          : '[transform:rotateY(-16deg)] group-hover:[transform:rotateY(-26deg)]'
+                      }`}
                       style={{
                         transformOrigin: 'left center',
                         transformStyle: 'preserve-3d',
                         transition: 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)',
-                        transform: isOpen ? 'rotateY(-155deg)' : 'rotateY(0deg)',
                       }}
                     >
-                      {/* Outer Front Cover Face */}
+                      {/* Outer Front Cover Face (sharp 0px cardstock edges + tactile shadow) */}
                       <div
-                        className="absolute inset-0 overflow-hidden rounded-r-xl rounded-l-[3px] border border-neutral-200 bg-[#faf8f4] shadow-sm transition-shadow group-hover:shadow-md"
+                        className="absolute inset-0 overflow-hidden rounded-none border border-neutral-300/90 bg-[#faf8f4] shadow-[4px_6px_14px_rgba(0,0,0,0.10)] transition-shadow group-hover:shadow-[8px_10px_20px_rgba(0,0,0,0.14)]"
                         style={{ backfaceVisibility: 'hidden' }}
                       >
                         <img
@@ -243,17 +279,19 @@ export function HeroShowcase() {
                           width={560}
                           height={700}
                           loading="lazy"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full rounded-none object-cover"
                         />
 
-                        {/* Top negative-space typography overlay */}
+                        {/* Top negative-space typography overlay using each card's distinct print font */}
                         <div className="absolute inset-x-0 top-0 flex flex-col gap-2 px-4 pt-3.5">
                           <div className="flex items-center justify-between">
                             <span className="rounded-full border border-neutral-200/90 bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-neutral-800 shadow-2xs">
                               {card.pill}
                             </span>
                           </div>
-                          <p className="font-card-editorial text-center text-[14px] leading-snug font-medium text-neutral-950">
+                          <p
+                            className={`${card.fontClass} text-center text-[14px] leading-snug font-medium text-neutral-950`}
+                          >
                             {card.frontHeadline}
                           </p>
                         </div>
@@ -264,14 +302,14 @@ export function HeroShowcase() {
                           className="pointer-events-none absolute inset-y-0 left-0 w-3.5"
                           style={{
                             background:
-                              'linear-gradient(90deg, rgba(0,0,0,0.12) 0%, rgba(255,255,255,0.45) 28%, rgba(0,0,0,0.04) 55%, transparent 100%)',
+                              'linear-gradient(90deg, rgba(0,0,0,0.14) 0%, rgba(255,255,255,0.48) 28%, rgba(0,0,0,0.04) 55%, transparent 100%)',
                           }}
                         />
                       </div>
 
-                      {/* Inside Left Cover Reverse (visible when swung open to -155deg) */}
+                      {/* Inside Left Cover Reverse (visible when swung open to -158deg; sharp 0px corners) */}
                       <div
-                        className="absolute inset-0 rounded-l-xl rounded-r-[3px] border border-neutral-200 bg-[#f7f6f2] shadow-inner"
+                        className="absolute inset-0 rounded-none border border-neutral-300/90 bg-[#f7f6f2] shadow-inner"
                         style={{
                           backfaceVisibility: 'hidden',
                           transform: 'rotateY(180deg)',

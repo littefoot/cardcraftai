@@ -30,7 +30,7 @@ import type {
 } from '../types/card';
 
 const KEYS_STORAGE_KEY = 'cardcraftai_byok_vault_v1';
-const PROFILES_STORAGE_KEY = 'cardcraftai_profiles_v2';
+const PROFILES_STORAGE_KEY = 'cardcraftai_profiles_v3';
 const CARDS_STORAGE_KEY = 'cardcraftai_cards_v1';
 const LEDGER_STORAGE_KEY = 'cardcraftai_ledger_v1';
 
@@ -350,7 +350,7 @@ export async function appendCreditLedgerEntry(
   return updated;
 }
 
-const WORKSPACE_DRAFT_KEY = 'cardcraftai_active_draft_v1';
+const WORKSPACE_DRAFT_KEY = 'cardcraftai_active_draft_v2';
 
 /** Loads the user's synced wizard/brainstorm draft from Cloud Firestore (or localStorage). */
 export async function loadWorkspaceDraft(
