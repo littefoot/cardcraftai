@@ -11,6 +11,7 @@
  */
 import { Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { PROTOSS_QR_DOTS_PATH_D, PROTOSS_QR_MODULES } from '../data/protossQr';
 import { SHOWCASE_CARDS, type ShowcaseCard } from './HeroShowcase';
 
 const STEPS = [
@@ -79,10 +80,20 @@ function MiniPrintSheet({
             </div>
           </div>
 
-          {/* Top-Right: Back Cover (Rotated 180° with subtle colophon) */}
-          <div className="relative flex h-full w-full items-end justify-center bg-white pb-1.5 [transform:rotate(180deg)] sm:pb-2">
-            <span className="text-[4px] tracking-tight text-neutral-400 sm:text-[5.5px]">
-              CardCraft AI — protoss.ca
+          {/* Top-Right: Back Cover (Rotated 180° with prominent Protoss QR brand mark) */}
+          <div className="relative flex h-full w-full flex-col items-center justify-center bg-white px-1 text-center [transform:rotate(180deg)]">
+            <svg
+              viewBox={`0 0 ${PROTOSS_QR_MODULES} ${PROTOSS_QR_MODULES}`}
+              className="h-auto w-[38%] text-neutral-950"
+              aria-hidden="true"
+            >
+              <path d={PROTOSS_QR_DOTS_PATH_D} fill="currentColor" fillRule="evenodd" />
+            </svg>
+            <span className="mt-0.5 text-[3.8px] font-semibold leading-tight text-neutral-900 sm:text-[5px]">
+              CardCraft AI
+            </span>
+            <span className="text-[3.2px] leading-tight text-neutral-500 sm:text-[4.2px]">
+              is a protoss.ca brand
             </span>
           </div>
 
@@ -227,14 +238,32 @@ export function HowItWorksSection() {
                 </div>
               </div>
 
-              {/* Top-Right: Back Cover (Rotated 180° with subtle colophon) */}
+              {/* Top-Right: Back Cover (Rotated 180° with prominent Protoss QR brand mark) */}
               <div
-                className="flex h-full w-full items-end justify-center bg-white pb-[7%] [transform:rotate(180deg)]"
+                className="flex h-full w-full flex-col items-center justify-center bg-white px-[14%] text-center [transform:rotate(180deg)]"
                 style={{ containerType: 'inline-size' }}
               >
-                <span className="text-neutral-400" style={{ fontSize: '2.8cqw' }}>
-                  Made with CardCraft AI — protoss.ca
-                </span>
+                <div className="w-[38%] rounded-sm border border-neutral-200 bg-white p-[4%]">
+                  <svg
+                    viewBox={`0 0 ${PROTOSS_QR_MODULES} ${PROTOSS_QR_MODULES}`}
+                    className="h-auto w-full text-neutral-950"
+                    aria-hidden="true"
+                  >
+                    <path d={PROTOSS_QR_DOTS_PATH_D} fill="currentColor" fillRule="evenodd" />
+                  </svg>
+                </div>
+                <div
+                  className="mt-[5%] font-semibold tracking-tight text-neutral-950"
+                  style={{ fontSize: '4.0cqw' }}
+                >
+                  CardCraft AI
+                </div>
+                <div
+                  className="mt-[1%] font-medium text-neutral-600"
+                  style={{ fontSize: '2.9cqw' }}
+                >
+                  is a <span className="font-semibold text-neutral-950">protoss.ca</span> brand
+                </div>
               </div>
 
               {/* Bottom-Left: Inside Left (Clean minimal blank panel for personal note) */}

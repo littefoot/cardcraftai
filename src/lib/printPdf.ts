@@ -14,6 +14,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { CARD_FONTS } from '../data/presets';
+import { buildProtossQrSvgDataUrl } from '../data/protossQr';
 import type { CardDocument, CardPanelData } from '../types/card';
 
 export interface PrintExportOptions {
@@ -187,15 +188,26 @@ async function drawPanelOntoCanvas(
     );
   }
 
-  // 5. Back Cover subtle Protoss colophon (only in Tier A BYOK Free mode)
+  // 5. Back Cover prominent Protoss QR code + brand line (BYOK Free only — removed on $5 Managed or $2 Unbrand)
   if (panel.id === 'back' && !card.unbranded) {
-    ctx.fillStyle = '#737373';
-    ctx.font = `500 ${Math.round(11 * scaleFactor)}px ${CARD_FONTS[1].canvasFont}`;
+    const qrSize = Math.round(rect.w * 0.36);
+    const qrX = Math.round((rect.w - qrSize) / 2);
+    const qrY = Math.round(rect.h * 0.28);
+    const qrImg = await loadImage(buildProtossQrSvgDataUrl('#0a0a0a'));
+    if (qrImg) {
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    }
+    ctx.fillStyle = '#0a0a0a';
+    ctx.font = `600 ${Math.round(17 * scaleFactor)}px ${CARD_FONTS[1].canvasFont}`;
     ctx.textAlign = 'center';
+    ctx.fillText('CardCraft AI', rect.w / 2, qrY + qrSize + Math.round(34 * scaleFactor));
+
+    ctx.fillStyle = '#525252';
+    ctx.font = `500 ${Math.round(12.5 * scaleFactor)}px ${CARD_FONTS[1].canvasFont}`;
     ctx.fillText(
-      'Made with CardCraft AI — protoss.ca',
+      'is a protoss.ca brand',
       rect.w / 2,
-      rect.h - SAFE_MARGIN_PX - Math.round(16 * scaleFactor)
+      qrY + qrSize + Math.round(54 * scaleFactor)
     );
   }
 

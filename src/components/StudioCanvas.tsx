@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CARD_FONTS } from '../data/presets';
+import { PROTOSS_QR_DOTS_PATH_D, PROTOSS_QR_MODULES } from '../data/protossQr';
 import type {
   CardDocument,
   CardFontId,
@@ -245,16 +246,35 @@ export function StudioCanvas({
               )}
             </div>
 
-            {/* Back Cover Protoss Colophon (Tier A BYOK Free only) */}
+            {/* Back Cover Prominent Protoss QR Code Branding (BYOK Free only — removed on $5 Managed or $2 Unbrand) */}
             {activePanelId === 'back' && !card.unbranded && (
-              <div className="absolute inset-x-0 bottom-5 z-20 flex flex-col items-center gap-1.5 px-6 text-center">
-                <span className="text-[10px] font-medium tracking-wide text-neutral-500">
-                  Made with CardCraft AI — protoss.ca
-                </span>
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-[14%] text-center">
+                <div className="rounded-xl border border-neutral-200 bg-white p-[5%] shadow-xs">
+                  <svg
+                    viewBox={`0 0 ${PROTOSS_QR_MODULES} ${PROTOSS_QR_MODULES}`}
+                    className="h-auto w-[132px] max-w-full text-neutral-950 sm:w-[144px]"
+                    aria-label="Scan to visit protoss.ca"
+                    role="img"
+                  >
+                    <path d={PROTOSS_QR_DOTS_PATH_D} fill="currentColor" fillRule="evenodd" />
+                  </svg>
+                </div>
+                <div
+                  className="mt-[6%] font-semibold tracking-tight text-neutral-950"
+                  style={{ fontSize: '4.1cqw' }}
+                >
+                  CardCraft AI
+                </div>
+                <div
+                  className="mt-[1%] font-medium text-neutral-600"
+                  style={{ fontSize: '3.0cqw' }}
+                >
+                  is a <span className="font-semibold text-neutral-950">protoss.ca</span> brand
+                </div>
                 <button
                   type="button"
                   onClick={onOpenBilling}
-                  className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-neutral-800 hover:border-neutral-950"
+                  className="mt-[6%] inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-neutral-800 hover:border-neutral-950"
                 >
                   <Sparkles className="h-3 w-3" />
                   Remove Branding ($2 CAD)

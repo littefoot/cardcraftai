@@ -203,7 +203,11 @@ export function TopStudioBar({
             type="button"
             onClick={onOpenBilling}
             className="rounded-lg border border-neutral-200 bg-[#fbfbfd] px-2.5 py-1.5 text-xs font-medium text-neutral-800 hover:border-neutral-400"
-            title="Upgrade to Unbranded ($2 CAD) or Managed Credits ($5 CAD)"
+            title={
+              tier === 'managed-credits'
+                ? 'Unbranded printing included — click to top up Managed Credits ($5 CAD)'
+                : 'Remove Back-Cover Branding ($2 CAD) or Buy Managed Credits ($5 CAD)'
+            }
           >
             {tierLabel}
           </button>

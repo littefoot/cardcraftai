@@ -13,6 +13,7 @@
 import { Download, Loader2, Printer, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { CARD_FONTS } from '../data/presets';
+import { PROTOSS_QR_DOTS_PATH_D, PROTOSS_QR_MODULES } from '../data/protossQr';
 import { downloadPrintReadyPdf } from '../lib/printPdf';
 import type { CardDocument, CardPanelData, DuplexFlipEdge, FoldFormat } from '../types/card';
 
@@ -99,11 +100,29 @@ function ImpositionPanel({
       </div>
 
       {panel.id === 'back' && !card.unbranded && (
-        <div
-          className="absolute inset-x-0 bottom-[5%] text-center font-medium text-neutral-500"
-          style={{ fontSize: '2.3cqw' }}
-        >
-          Made with CardCraft AI — protoss.ca
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-[14%] text-center">
+          <div className="w-[38%] rounded-sm border border-neutral-200 bg-white p-[4%]">
+            <svg
+              viewBox={`0 0 ${PROTOSS_QR_MODULES} ${PROTOSS_QR_MODULES}`}
+              className="h-auto w-full text-neutral-950"
+              aria-label="Scan to visit protoss.ca"
+              role="img"
+            >
+              <path d={PROTOSS_QR_DOTS_PATH_D} fill="currentColor" fillRule="evenodd" />
+            </svg>
+          </div>
+          <div
+            className="mt-[5%] font-semibold tracking-tight text-neutral-950"
+            style={{ fontSize: '4.0cqw' }}
+          >
+            CardCraft AI
+          </div>
+          <div
+            className="mt-[1%] font-medium text-neutral-600"
+            style={{ fontSize: '2.9cqw' }}
+          >
+            is a <span className="font-semibold text-neutral-950">protoss.ca</span> brand
+          </div>
         </div>
       )}
     </div>

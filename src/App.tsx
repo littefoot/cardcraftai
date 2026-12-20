@@ -711,7 +711,8 @@ export function App() {
         onOpenVault={() => requireGoogleAuth(() => setShowVault(true))}
         onOpenBilling={() =>
           requireGoogleAuth(() => {
-            setBillingAutoLaunchPlan(undefined);
+            // Managed Credits users already have Unbranded included -> top up $5 CAD directly (no $2 downsell)
+            setBillingAutoLaunchPlan(userTier === 'managed-credits' ? 'managed-5cad' : undefined);
             setShowBilling(true);
           })
         }
@@ -880,7 +881,8 @@ export function App() {
           onSaveCard={handleSaveCard}
           onOpenBilling={() =>
             requireGoogleAuth(() => {
-              setBillingAutoLaunchPlan(undefined);
+              // Clicking "Remove Branding ($2 CAD)" on Back Cover launches $2 BYOK downsell directly
+              setBillingAutoLaunchPlan('unbrand-2cad');
               setShowBilling(true);
             })
           }
