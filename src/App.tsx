@@ -902,6 +902,7 @@ export function App() {
           vault={vault}
           isAdminTester={[
             'jaredabt@gmail.com',
+            'jaredabtprovider@gmail.com',
             'qwertessimal@gmail.com',
             'jbt.makaveli@gmail.com',
           ].includes((session.email || '').toLowerCase())}
