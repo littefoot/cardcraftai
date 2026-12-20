@@ -31,6 +31,7 @@ import {
   fetchManagedCreditBalance,
   runArtDirectorAgent,
   runIllustratorAgent,
+  simulateAdminManagedPurchase,
 } from './lib/orchestrator';
 import {
   appendCreditLedgerEntry,
@@ -886,11 +887,29 @@ export function App() {
         <AiAccessGateModal
           activeRoute={modelRoute}
           vault={vault}
+          isAdminTester={session.email?.toLowerCase() === 'jaredabt@gmail.com'}
           onSaveKeyAndContinue={handleSaveGateKey}
           onChooseManagedCredits={() => {
             setShowAiAccessGate(false);
             setBillingAutoLaunchPlan('managed-5cad');
             setShowBilling(true);
+          }}
+          onSimulatePurchase={async (deltaCents) => {
+            const res = await simulateAdminManagedPurchase(deltaCents);
+            if (!res.ok) {
+              showToast(`Admin simulate failed: ${res.error || 'unknown error'}`);
+              return;
+            }
+            if (typeof res.balanceCents === 'number') {
+              setServerBalanceCents(res.balanceCents);
+            }
+            setShowAiAccessGate(false);
+            showToast(`Simulated purchase granted (${deltaCents}¢ live in Turso) — generating now.`);
+            if (pendingAiAction) {
+              const queued = pendingAiAction;
+              setPendingAiAction(null);
+              await queued(vault);
+            }
           }}
           onClose={() => {
             setShowAiAccessGate(false);

@@ -44,18 +44,24 @@ interface AiAccessGateModalProps {
   activeRoute: ModelRouteId;
   /** Current client-side BYOK vault. */
   vault: ByokKeyVault;
+  /** Temporary owner-only test flag (strictly true only for jaredabt@gmail.com). */
+  isAdminTester?: boolean;
   /** Saves the chosen provider's single key to BYOK vault, updates route, and runs generation. */
   onSaveKeyAndContinue: (provider: SingleKeyProvider, key: string) => void;
   /** Closes this gate and immediately launches HelcimPay.js for $5.00 CAD. */
   onChooseManagedCredits: () => void;
+  /** Temporary owner-only simulated purchase callback (grants credits in Turso & resumes). */
+  onSimulatePurchase?: (deltaCents: number) => Promise<void>;
   onClose: () => void;
 }
 
 export function AiAccessGateModal({
   activeRoute,
   vault,
+  isAdminTester,
   onSaveKeyAndContinue,
   onChooseManagedCredits,
+  onSimulatePurchase,
   onClose,
 }: AiAccessGateModalProps) {
   const initialProvider: SingleKeyProvider =
@@ -67,6 +73,7 @@ export function AiAccessGateModal({
 
   const [draftKey, setDraftKey] = useState<string>(vault[activeProviderMeta.vaultField] || '');
   const [validationError, setValidationError] = useState('');
+  const [simulating, setSimulating] = useState(false);
 
   const handleSelectProvider = (next: SingleKeyProvider) => {
     setProvider(next);
@@ -230,6 +237,51 @@ export function AiAccessGateModal({
             <span>Pay $5.00 CAD with Helcim</span>
           </button>
         </div>
+
+        {/* Option 3: Temporary Owner-Only Simulate Purchase (strictly visible & server-locked to jaredabt@gmail.com) */}
+        {isAdminTester && onSimulatePurchase && (
+          <div className="mt-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-950">
+              <span>Option 3 — Simulate Purchase (Admin Test)</span>
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                Owner Only
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={simulating}
+                onClick={async () => {
+                  setSimulating(true);
+                  try {
+                    await onSimulatePurchase(200);
+                  } finally {
+                    setSimulating(false);
+                  }
+                }}
+                className="flex-1 rounded-lg border border-amber-900 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+              >
+                {simulating ? 'Granting...' : 'Simulate $5 Pack (Full 200¢)'}
+              </button>
+              <button
+                type="button"
+                disabled={simulating}
+                onClick={async () => {
+                  setSimulating(true);
+                  try {
+                    await onSimulatePurchase(22);
+                  } finally {
+                    setSimulating(false);
+                  }
+                }}
+                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-amber-900 hover:border-amber-900 disabled:opacity-50"
+                title="Grants 22¢ (1 full card) so you can quickly test hitting the 0¢ cap"
+              >
+                1-Card Test (22¢)
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

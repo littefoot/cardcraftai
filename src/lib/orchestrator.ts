@@ -76,6 +76,38 @@ export async function fetchManagedCreditBalance(): Promise<number | null> {
 }
 
 /**
+ * Temporary owner-only helper (server-locked to jaredabt@gmail.com) to simulate
+ * a $5.00 CAD Managed Credits purchase in Turso for end-to-end metering tests.
+ */
+export async function simulateAdminManagedPurchase(
+  deltaCents = 200
+): Promise<{ ok: boolean; balanceCents?: number; error?: string }> {
+  const idToken = await getFirebaseIdToken();
+  if (!idToken) return { ok: false, error: 'Sign in with Google first.' };
+  try {
+    const res = await fetch(MANAGED_AI_PROXY_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ action: 'admin_grant_test', deltaCents }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      granted?: boolean;
+      balanceCents?: number;
+      error?: string;
+    };
+    if (!res.ok || !data.granted) {
+      return { ok: false, error: data.error || `HTTP ${res.status}` };
+    }
+    return { ok: true, balanceCents: data.balanceCents };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+  }
+}
+
+/**
  * Resolves the effective art style metadata (label, description, and fallback palette)
  * for both curated presets and the free-text `custom-other` style option.
  */
