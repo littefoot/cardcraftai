@@ -48,10 +48,10 @@ export function TopStudioBar({
   onOpenBilling,
   onOpenLibrary,
 }: TopStudioBarProps) {
-  // Format Tier badge copy based on current account state
+  // Format Tier badge copy based on current account state (never expose internal API cost cap)
   const tierLabel =
     tier === 'managed-credits'
-      ? `Managed Credits ($${(creditBalanceCents / 100).toFixed(2)} CAD)`
+      ? `Managed Credits (${Math.max(1, Math.round(creditBalanceCents / 20))} cards left)`
       : tier === 'byok-unbranded'
       ? 'BYOK Unbranded'
       : 'BYOK Free';

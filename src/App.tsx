@@ -27,7 +27,11 @@ import {
   signOutFirebase,
   subscribeAuthState,
 } from './lib/firebase';
-import { runArtDirectorAgent, runIllustratorAgent } from './lib/orchestrator';
+import {
+  fetchManagedCreditBalance,
+  runArtDirectorAgent,
+  runIllustratorAgent,
+} from './lib/orchestrator';
 import {
   appendCreditLedgerEntry,
   createBlankRecipientProfile,
@@ -112,6 +116,8 @@ export function App() {
   const [savedProfiles, setSavedProfiles] = useState<RecipientProfile[]>(DEFAULT_DEMO_PROFILES);
   const [savedCards, setSavedCards] = useState<CardDocument[]>([]);
   const [ledger, setLedger] = useState<CreditLedgerEntry[]>([]);
+  // Authoritative server-side Managed Credits balance synced from Turso via protoss.ca
+  const [serverBalanceCents, setServerBalanceCents] = useState<number | null>(null);
 
   // Active wizard selections (restored from local draft first; blank starter profile on fresh accounts)
   const [recipient, setRecipient] = useState<RecipientProfile>(
@@ -245,11 +251,12 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [profiles, cards, entries, cloudDraft] = await Promise.all([
+      const [profiles, cards, entries, cloudDraft, serverBal] = await Promise.all([
         loadRecipientProfiles(session),
         loadSavedCards(session),
         loadCreditLedger(session),
         loadWorkspaceDraft(session),
+        session.isDemoMode ? Promise.resolve(null) : fetchManagedCreditBalance(),
       ]);
       if (cancelled) return;
       if (profiles.length > 0) {
@@ -260,6 +267,7 @@ export function App() {
       }
       setSavedCards(cards);
       setLedger(entries);
+      setServerBalanceCents(serverBal);
 
       // Restore full cloud workspace (jokes, layout, art style, active card) when signed in
       if (!session.isDemoMode && cloudDraft) {
@@ -294,10 +302,13 @@ export function App() {
     };
   }, [session]);
 
-  const creditBalanceCents = useMemo(
-    () => ledger.reduce((sum, entry) => sum + entry.deltaCents, 0),
+  // Authoritative server-side Turso credit balance wins over local ledger when available
+  const ledgerBalanceCents = useMemo(
+    () => Math.max(0, ledger.reduce((sum, entry) => sum + entry.deltaCents, 0)),
     [ledger]
   );
+  const creditBalanceCents =
+    serverBalanceCents !== null ? Math.max(0, serverBalanceCents) : ledgerBalanceCents;
 
   const userTier: UserTier = useMemo(() => {
     if (creditBalanceCents > 0) return 'managed-credits';
@@ -525,13 +536,20 @@ export function App() {
       const updatedLedger = await appendCreditLedgerEntry(session, {
         id: `tx-${Date.now()}`,
         timestamp: new Date().toISOString(),
-        description: 'Helcim Tier B Pack ($5.00 CAD -> $2.00 CAD API Compute Cap + Unbranded)',
+        description: 'Helcim Managed Credits Pack ($5.00 CAD + Unbranded)',
         deltaCents: 200,
         planId,
         referenceId: transactionId,
       });
       setLedger(updatedLedger);
-      showToast('Added $2.00 CAD API compute credits + Unbranded printing unlocked.');
+      // Sync authoritative balance from server after Helcim verify granted 200¢
+      const refreshedBal = await fetchManagedCreditBalance();
+      if (refreshedBal !== null) {
+        setServerBalanceCents(refreshedBal);
+      } else {
+        setServerBalanceCents((prev) => (prev ?? 0) + 200);
+      }
+      showToast('Managed Credits Pack unlocked — unbranded printing enabled.');
       // If user clicked Generate Concepts before purchasing, resume automatically
       if (pendingAiAction) {
         const queued = pendingAiAction;
@@ -585,6 +603,7 @@ export function App() {
         customArtStyle,
         styleReferenceImages,
         sceneReferenceImages,
+        onBalanceSync: (bal: number) => setServerBalanceCents(bal),
         vault: activeVault,
       };
       const directorRes = await runArtDirectorAgent(pipelineInput, selectedConcept);
@@ -793,6 +812,7 @@ export function App() {
                 customArtStyle,
                 styleReferenceImages,
                 sceneReferenceImages,
+                onBalanceSync: (bal) => setServerBalanceCents(bal),
                 vault,
               }}
               initialConcepts={brainstormConcepts}

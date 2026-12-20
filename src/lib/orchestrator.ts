@@ -15,6 +15,7 @@
  *     local dev `VITE_GEMINI_API_KEY` -> Clean non-overlapping Studio Vector fallback.
  */
 import { ART_STYLES, LAYOUT_PRESETS } from '../data/presets';
+import { getFirebaseIdToken } from './firebase';
 import type {
   ArtStyleId,
   ByokKeyVault,
@@ -44,7 +45,34 @@ export interface PipelineInput {
   sceneReferenceImages?: string[];
   comedyFormat?: ComedyFormatFocus;
   formatPlan?: ComedyFormatRequest[];
+  /** Callback invoked with the authoritative server balance (in cents) after Managed Credits calls. */
+  onBalanceSync?: (balanceCents: number) => void;
   vault: ByokKeyVault;
+}
+
+const MANAGED_AI_PROXY_URL =
+  (import.meta.env.VITE_MANAGED_AI_API_URL as string | undefined)?.trim() ||
+  'https://protoss.ca/api/cardcraft/generate';
+
+/** Queries the authoritative server-side Managed Credits balance for the signed-in user. */
+export async function fetchManagedCreditBalance(): Promise<number | null> {
+  const idToken = await getFirebaseIdToken();
+  if (!idToken) return null;
+  try {
+    const res = await fetch(MANAGED_AI_PROXY_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ action: 'balance' }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { balanceCents?: number };
+    return typeof data.balanceCents === 'number' ? data.balanceCents : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -263,10 +291,51 @@ async function callStructuredLlm<T>(
   // Route 3: Gemini Neon (default orchestrator — supports AI Studio AIza & Vertex AQ. keys)
   const geminiKey = resolveGeminiKey(vault);
   if (!geminiKey) {
+    // No BYOK key saved — route through the server-metered Managed Credits proxy using Firebase Auth ID token
+    const idToken = await getFirebaseIdToken();
+    if (idToken) {
+      try {
+        const res = await fetch(MANAGED_AI_PROXY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            action: 'text',
+            systemPrompt: systemInstruction,
+            userPrompt,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          text?: string;
+          balanceCents?: number;
+          error?: string;
+        };
+        if (typeof data.balanceCents === 'number') {
+          input.onBalanceSync?.(data.balanceCents);
+        }
+        if (res.ok && data.text) {
+          const parsed = parseJsonSafe<T>(data.text);
+          if (parsed) return { data: parsed, source: 'byok-gemini' };
+        }
+        return {
+          data: null,
+          source: 'demo-engine',
+          errorNote: data.error || `Managed AI HTTP ${res.status}`,
+        };
+      } catch (err) {
+        return {
+          data: null,
+          source: 'demo-engine',
+          errorNote: `Managed AI error: ${err instanceof Error ? err.message : 'network failure'}`,
+        };
+      }
+    }
     return {
       data: null,
       source: 'demo-engine',
-      errorNote: 'No API key saved in Key Vault — running offline Demo Engine.',
+      errorNote: 'No API key or Managed Credits active.',
     };
   }
 
@@ -860,8 +929,9 @@ export async function runIllustratorAgent(
   const useOpenAiImage =
     (input.modelRoute === 'gpt-6-3' && Boolean(openAiKey)) ||
     (!geminiImageKey && Boolean(openAiKey));
+  const managedIdToken = !useOpenAiImage && !geminiImageKey ? await getFirebaseIdToken() : null;
 
-  if (useOpenAiImage || geminiImageKey) {
+  if (useOpenAiImage || geminiImageKey || managedIdToken) {
     const safeSpaceDirective =
       zone === 'top'
         ? 'Keep the TOP 36% of the vertical 4:5 portrait canvas (centered 68% width, 16% inset from left and right edges) completely clean, bright off-white cotton paper negative space with no busy elements or overlapping borders so dark typography sits cleanly inside it. Anchor the rich illustration in the lower 60%.'
@@ -900,13 +970,51 @@ export async function runIllustratorAgent(
       .filter(Boolean)
       .join(' ');
 
-    const liveImg = useOpenAiImage
-      ? await callOpenAiImageApi(openAiKey, fullImagePrompt)
-      : await callNanoBananaImageApi(geminiImageKey, fullImagePrompt, {
-          characterPhotos: refPhotos,
-          styleImages: styleRefs,
-          sceneImages: sceneRefs,
+    let liveImg: { dataUrl: string | null; errorNote?: string };
+    if (useOpenAiImage) {
+      liveImg = await callOpenAiImageApi(openAiKey, fullImagePrompt);
+    } else if (geminiImageKey) {
+      liveImg = await callNanoBananaImageApi(geminiImageKey, fullImagePrompt, {
+        characterPhotos: refPhotos,
+        styleImages: styleRefs,
+        sceneImages: sceneRefs,
+      });
+    } else {
+      // Server-metered Managed Credits Nano Banana proxy
+      try {
+        const res = await fetch(MANAGED_AI_PROXY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${managedIdToken}`,
+          },
+          body: JSON.stringify({
+            action: 'image',
+            prompt: fullImagePrompt,
+            characterPhotos: refPhotos,
+            styleImages: styleRefs,
+            sceneImages: sceneRefs,
+          }),
         });
+        const data = (await res.json().catch(() => ({}))) as {
+          dataUrl?: string;
+          balanceCents?: number;
+          error?: string;
+        };
+        if (typeof data.balanceCents === 'number') {
+          input.onBalanceSync?.(data.balanceCents);
+        }
+        liveImg =
+          res.ok && data.dataUrl
+            ? { dataUrl: data.dataUrl }
+            : { dataUrl: null, errorNote: data.error || `Managed AI HTTP ${res.status}` };
+      } catch (err) {
+        liveImg = {
+          dataUrl: null,
+          errorNote: err instanceof Error ? err.message : 'Managed AI network failure',
+        };
+      }
+    }
 
     if (liveImg.dataUrl) {
       return {

@@ -79,3 +79,13 @@ export function subscribeAuthState(callback: (user: User | null) => void): () =>
   }
   return onAuthStateChanged(auth, callback);
 }
+
+/** Returns the current signed-in user's Firebase Auth ID token for server-side Managed Credits calls. */
+export async function getFirebaseIdToken(): Promise<string | null> {
+  if (!auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}

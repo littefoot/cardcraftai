@@ -78,10 +78,10 @@ const PLANS: {
 }[] = [
   {
     id: 'unbrand-2cad',
-    title: 'Tier A+ — Remove Branding',
+    title: 'Remove Branding',
     priceCad: '$2.00 CAD',
     ctaLabel: 'Pay $2.00 CAD with Helcim',
-    subtitle: 'Bring your own keys, remove the back-cover colophon.',
+    subtitle: 'Bring your own key, remove the back-cover colophon.',
     bullets: [
       'Removes "Made with CardCraft AI — protoss.ca" from Back Cover',
       'Clean 300 DPI print-ready PDF & direct print export',
@@ -90,14 +90,14 @@ const PLANS: {
   },
   {
     id: 'managed-5cad',
-    title: 'Tier B — Managed Credits Pack',
+    title: 'Managed Credits Pack',
     priceCad: '$5.00 CAD',
     ctaLabel: 'Pay $5.00 CAD with Helcim',
-    subtitle: 'No API keys needed — $2.00 CAD API compute cap + Unbranded.',
+    subtitle: 'No API keys needed — ready-to-use AI credits + unbranded printing.',
     bullets: [
-      '$2.00 CAD metered Gemini + Nano Banana API compute limit cap',
-      'Includes Unbranded back cover automatically',
-      'Tracked transparently in your Firestore Credit Ledger',
+      'Generate ~8–10 complete custom cards (jokes + cover art)',
+      'Includes unbranded back-cover printing automatically',
+      'One-time payment — zero subscription',
     ],
   },
 ];

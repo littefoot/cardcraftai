@@ -217,9 +217,9 @@ export function AiAccessGateModal({
             <span className="text-xs font-bold text-neutral-950">$5.00 CAD</span>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-neutral-600">
-            No API key setup required. One-time payment includes a{' '}
-            <strong className="font-semibold text-neutral-900">$2.00 CAD API compute cap</strong>{' '}
-            plus unbranded back-cover printing.
+            No API key setup required. One-time payment includes ready-to-use AI credits for{' '}
+            <strong className="font-semibold text-neutral-900">~8–10 complete cards</strong> plus
+            unbranded back-cover printing.
           </p>
           <button
             type="button"
