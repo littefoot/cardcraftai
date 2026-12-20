@@ -40,6 +40,10 @@ interface WizardStepPipelineProps {
   pipelineInput: PipelineInput;
   initialConcepts: JokeConcept[];
   initialSelectedId: string;
+  /** Whether the user is signed in with Google (required before generating or purchasing). */
+  isSignedIn: boolean;
+  /** Opens Google Sign-In gate and runs `onSignedIn` immediately after login. */
+  onRequireSignIn: (onSignedIn: () => void) => void;
   /** Whether the user has either an active BYOK API key or Managed Credits (> $0). */
   hasAiAccess: boolean;
   /** Opens the AI Access Gate modal (single-key provider OR $5 CAD pack) and runs `onUnlocked` once ready. */
@@ -55,6 +59,8 @@ export function WizardStepPipeline({
   pipelineInput,
   initialConcepts,
   initialSelectedId,
+  isSignedIn,
+  onRequireSignIn,
   hasAiAccess,
   onRequireAiAccess,
   onSyncConcepts,
@@ -163,17 +169,25 @@ export function WizardStepPipeline({
   };
 
   /**
-   * Gates Stage 1 -> Stage 2 behind a real API key or $5 CAD Managed Credits.
-   * Never silently falls back to the offline Demo Engine when no key/credits exist.
+   * Gates Stage 1 -> Stage 2 behind Google Sign-In first (so purchases, cards,
+   * and credits always tie to a real UID), then a real API key or $5 CAD credits.
    */
   const handleGenerateConcepts = () => {
-    if (!hasAiAccess) {
-      onRequireAiAccess((updatedVault, updatedRoute) => {
-        void executeConceptGeneration(updatedVault, updatedRoute);
-      });
+    const proceed = () => {
+      if (!hasAiAccess) {
+        onRequireAiAccess((updatedVault, updatedRoute) => {
+          void executeConceptGeneration(updatedVault, updatedRoute);
+        });
+        return;
+      }
+      void executeConceptGeneration(pipelineInput.vault);
+    };
+
+    if (!isSignedIn) {
+      onRequireSignIn(proceed);
       return;
     }
-    void executeConceptGeneration(pipelineInput.vault);
+    proceed();
   };
 
   /** Allows inline editing of the chosen concept before picking art style & illustrating. */

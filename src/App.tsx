@@ -244,6 +244,9 @@ export function App() {
         });
       } else {
         setSession(DEMO_SESSION);
+        setServerBalanceCents(null);
+        // Never leave a signed-out visitor stranded on Steps 2-4
+        setWizardStep(1);
       }
     });
   }, []);
@@ -623,15 +626,17 @@ export function App() {
     }
   };
 
-  /** Gates Stage 3 -> Stage 4 behind a real API key or $5 CAD Managed Credits. */
+  /** Gates Stage 3 -> Stage 4 behind Google Sign-In + a real API key or $5 CAD Managed Credits. */
   const handleIllustrateSelectedStyle = () => {
-    if (!hasActiveAiAccess) {
-      handleRequireAiAccess((updatedVault, updatedRoute) =>
-        executeIllustrateSelectedStyle(updatedVault, updatedRoute)
-      );
-      return;
-    }
-    void executeIllustrateSelectedStyle(vault);
+    requireGoogleAuth(() => {
+      if (!hasActiveAiAccess) {
+        handleRequireAiAccess((updatedVault, updatedRoute) =>
+          executeIllustrateSelectedStyle(updatedVault, updatedRoute)
+        );
+        return;
+      }
+      void executeIllustrateSelectedStyle(vault);
+    });
   };
 
   /** Resets the wizard & active card cleanly and jumps straight to Occasion & Vibe for the selected recipient. */
@@ -704,10 +709,12 @@ export function App() {
         onGoogleSignIn={handleGoogleSignIn}
         onSignOut={signOutFirebase}
         onOpenVault={() => requireGoogleAuth(() => setShowVault(true))}
-        onOpenBilling={() => {
-          setBillingAutoLaunchPlan(undefined);
-          setShowBilling(true);
-        }}
+        onOpenBilling={() =>
+          requireGoogleAuth(() => {
+            setBillingAutoLaunchPlan(undefined);
+            setShowBilling(true);
+          })
+        }
         onOpenLibrary={() => setShowLibrary(true)}
       />
 
@@ -818,6 +825,8 @@ export function App() {
               }}
               initialConcepts={brainstormConcepts}
               initialSelectedId={selectedConceptId}
+              isSignedIn={!session.isDemoMode}
+              onRequireSignIn={(cb) => requireGoogleAuth(() => cb())}
               hasAiAccess={hasActiveAiAccess}
               onRequireAiAccess={handleRequireAiAccess}
               onSyncConcepts={(list, id) => {
@@ -869,10 +878,12 @@ export function App() {
           isPersistedInLibrary={savedCards.some((c) => c.id === activeCard.id)}
           onUpdateCard={setActiveCard}
           onSaveCard={handleSaveCard}
-          onOpenBilling={() => {
-            setBillingAutoLaunchPlan(undefined);
-            setShowBilling(true);
-          }}
+          onOpenBilling={() =>
+            requireGoogleAuth(() => {
+              setBillingAutoLaunchPlan(undefined);
+              setShowBilling(true);
+            })
+          }
           onGoToPrint={() => setActiveView('print')}
         />
       )}
