@@ -5,7 +5,8 @@
  * Canvas, 8.5" x 11" Print & Fold Engine, BYOK Key Vault, Saved Library Drawer,
  * and HelcimPay.js Checkout Modal into a cohesive, light-themed studio.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AiAccessGateModal } from './components/AiAccessGateModal';
 import { AuthGateModal } from './components/AuthGateModal';
 import { HelcimCheckoutModal } from './components/HelcimCheckoutModal';
 import { HeroShowcase } from './components/HeroShowcase';
@@ -77,7 +78,7 @@ const DRAFT_STORAGE_KEY = 'cardcraftai_active_draft_v2';
 
 interface WizardDraft {
   recipient: RecipientProfile;
-  occasion: Occasion;
+  occasion: Occasion | '';
   vibe: Vibe;
   modelRoute: ModelRouteId;
   startingMode: StartingMode;
@@ -116,7 +117,8 @@ export function App() {
   const [recipient, setRecipient] = useState<RecipientProfile>(
     () => initialDraft.recipient || createBlankRecipientProfile()
   );
-  const [occasion, setOccasion] = useState<Occasion>(initialDraft.occasion || 'Birthday');
+  // Intentionally empty on fresh cards so the user must explicitly choose an Occasion on Step 2
+  const [occasion, setOccasion] = useState<Occasion | ''>(initialDraft.occasion || '');
   const [vibe, setVibe] = useState<Vibe>(initialDraft.vibe || 'Funny');
   const [modelRoute, setModelRoute] = useState<ModelRouteId>(
     initialDraft.modelRoute || 'gemini-neon'
@@ -152,6 +154,19 @@ export function App() {
   );
   const [illustrating, setIllustrating] = useState(false);
   const [illustrateError, setIllustrateError] = useState('');
+
+  // Auto-scroll to the top of #card-wizard whenever the user moves between wizard steps
+  // so tall steps (like Step 1) never leave the top of Step 2 ("1. Choose Card Occasion") off-screen.
+  const prevWizardStepRef = useRef<number>(wizardStep);
+  useEffect(() => {
+    if (activeView === 'wizard' && prevWizardStepRef.current !== wizardStep) {
+      prevWizardStepRef.current = wizardStep;
+      const anchor = document.getElementById('card-wizard');
+      if (anchor) {
+        anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [wizardStep, activeView]);
 
   // Auto-save active form + brainstorm draft to localStorage and Cloud Firestore (debounced)
   useEffect(() => {
@@ -196,11 +211,17 @@ export function App() {
   // Modals & Drawers
   const [showVault, setShowVault] = useState(false);
   const [showBilling, setShowBilling] = useState(false);
+  const [billingAutoLaunchPlan, setBillingAutoLaunchPlan] = useState<HelcimPlanId | undefined>(undefined);
   const [showLibrary, setShowLibrary] = useState(false);
   // Tight Google Sign-In Auth Gate state + queued action to execute immediately after sign-in
   const [showAuthGate, setShowAuthGate] = useState(false);
   const [pendingAction, setPendingAction] = useState<
     ((activeSession: UserSession) => void | Promise<void>) | null
+  >(null);
+  // AI Access Gate state (single-key provider OR $5 CAD pack) + queued generation callback
+  const [showAiAccessGate, setShowAiAccessGate] = useState(false);
+  const [pendingAiAction, setPendingAiAction] = useState<
+    ((activeVault: ByokKeyVault, activeRoute?: ModelRouteId) => void | Promise<void>) | null
   >(null);
 
   // Subscribe to Firebase Auth when configured
@@ -395,13 +416,14 @@ export function App() {
     const preset = LAYOUT_PRESETS.find((p) => p.id === layoutPresetId) || LAYOUT_PRESETS[0];
     const now = new Date().toISOString();
 
+    const resolvedOccasion: Occasion = occasion || 'Birthday';
     const newCard: CardDocument = {
       id: `card-${Date.now()}`,
-      title: `${recipient.name || recipient.relationship} — ${occasion}`,
+      title: `${recipient.name || recipient.relationship} — ${resolvedOccasion}`,
       createdAt: now,
       updatedAt: now,
       recipient,
-      occasion,
+      occasion: resolvedOccasion,
       vibe,
       modelRoute,
       startingMode,
@@ -497,19 +519,25 @@ export function App() {
     }
   };
 
-  /** Applies verified Helcim purchase ($2 CAD Unbrand or $5 CAD Credits). */
+  /** Applies verified Helcim purchase ($2 CAD Unbrand or $5 CAD Credits with $2.00 API cap). */
   const handleCompleteHelcimPurchase = async (planId: HelcimPlanId, transactionId?: string) => {
     if (planId === 'managed-5cad') {
       const updatedLedger = await appendCreditLedgerEntry(session, {
         id: `tx-${Date.now()}`,
         timestamp: new Date().toISOString(),
-        description: 'Helcim Tier B Pack ($5.00 CAD -> $3.00 CAD Compute Pool + Unbranded)',
-        deltaCents: 300,
+        description: 'Helcim Tier B Pack ($5.00 CAD -> $2.00 CAD API Compute Cap + Unbranded)',
+        deltaCents: 200,
         planId,
         referenceId: transactionId,
       });
       setLedger(updatedLedger);
-      showToast('Added $3.00 CAD Managed Credits + Unbranded printing unlocked.');
+      showToast('Added $2.00 CAD API compute credits + Unbranded printing unlocked.');
+      // If user clicked Generate Concepts before purchasing, resume automatically
+      if (pendingAiAction) {
+        const queued = pendingAiAction;
+        setPendingAiAction(null);
+        await queued(vault);
+      }
     } else {
       showToast('Back-cover branding removed for this card ($2.00 CAD).');
     }
@@ -521,8 +549,24 @@ export function App() {
     }
   };
 
-  /** Runs Stage 3 (Art Director) -> Stage 4 (Nano Banana Illustrator) using chosen layout & style. */
-  const handleIllustrateSelectedStyle = async () => {
+  // Determine whether the user currently has a live single-key all-in-one AI provider or Managed Credits
+  const hasActiveApiKey =
+    Boolean(vault.geminiNeonKey.trim()) || Boolean(vault.gpt63Key.trim());
+  const hasActiveAiAccess = hasActiveApiKey || creditBalanceCents > 0;
+
+  /** Opens the AI Access Gate modal (single-key provider OR $5 CAD pack) and queues the generation callback. */
+  const handleRequireAiAccess = (
+    onUnlocked: (activeVault: ByokKeyVault, activeRoute?: ModelRouteId) => void | Promise<void>
+  ) => {
+    setPendingAiAction(() => onUnlocked);
+    setShowAiAccessGate(true);
+  };
+
+  /** Executes Stage 3 (Art Director) -> Stage 4 (Illustrator) using a verified vault & route. */
+  const executeIllustrateSelectedStyle = async (
+    activeVault: ByokKeyVault,
+    overrideRoute?: ModelRouteId
+  ) => {
     const selectedConcept = brainstormConcepts.find((c) => c.id === selectedConceptId);
     if (!selectedConcept) {
       setIllustrateError('Pick or generate a joke concept in Step 3 first.');
@@ -533,15 +577,15 @@ export function App() {
     try {
       const pipelineInput = {
         recipient,
-        occasion,
+        occasion: (occasion || 'Birthday') as Occasion,
         vibe,
-        modelRoute,
+        modelRoute: overrideRoute || modelRoute,
         layoutPresetId,
         artStyle,
         customArtStyle,
         styleReferenceImages,
         sceneReferenceImages,
-        vault,
+        vault: activeVault,
       };
       const directorRes = await runArtDirectorAgent(pipelineInput, selectedConcept);
       const artRes = await runIllustratorAgent(pipelineInput, directorRes.storyboard);
@@ -559,17 +603,29 @@ export function App() {
     }
   };
 
+  /** Gates Stage 3 -> Stage 4 behind a real API key or $5 CAD Managed Credits. */
+  const handleIllustrateSelectedStyle = () => {
+    if (!hasActiveAiAccess) {
+      handleRequireAiAccess((updatedVault, updatedRoute) =>
+        executeIllustrateSelectedStyle(updatedVault, updatedRoute)
+      );
+      return;
+    }
+    void executeIllustrateSelectedStyle(vault);
+  };
+
   /** Resets the wizard & active card cleanly and jumps straight to Occasion & Vibe for the selected recipient. */
   const handleStartNewCard = () => {
     requireGoogleAuth(() => {
       setActiveCard(null);
+      setOccasion('');
       setBrainstormConcepts([]);
       setSelectedConceptId('');
       setIllustrateError('');
       setActiveView('wizard');
       if (recipient.name.trim()) {
         setWizardStep(2);
-        showToast(`Started a new card for ${recipient.name.trim()} — choose Occasion & Vibe.`);
+        showToast(`Started a new card for ${recipient.name.trim()} — choose an occasion.`);
       } else {
         setWizardStep(1);
         showToast('Started a fresh card — choose a recipient first.');
@@ -577,24 +633,31 @@ export function App() {
     });
   };
 
-  /** Saves or updates the Gemini API key directly from Step 1's inline Quick Start bar. */
-  const handleSaveInlineGeminiKey = (key: string) => {
-    requireGoogleAuth(() => {
-      const trimmed = key.trim();
-      const updatedVault: ByokKeyVault = { ...vault, geminiNeonKey: trimmed };
-      saveByokVault(updatedVault);
-      setVault(updatedVault);
-      showToast(
-        trimmed
-          ? 'Gemini API key saved locally in browser storage.'
-          : 'Gemini API key cleared from local browser storage.'
-      );
-    });
+  /** Saves a single-key all-in-one provider key (Gemini or OpenAI) from the AI Access Gate and resumes generation. */
+  const handleSaveGateKey = (provider: 'gemini-neon' | 'gpt-6-3', key: string) => {
+    const trimmed = key.trim();
+    const updatedVault: ByokKeyVault =
+      provider === 'gpt-6-3'
+        ? { ...vault, gpt63Key: trimmed }
+        : { ...vault, geminiNeonKey: trimmed };
+    saveByokVault(updatedVault);
+    setVault(updatedVault);
+    setModelRoute(provider);
+    setShowAiAccessGate(false);
+    showToast(
+      `${provider === 'gpt-6-3' ? 'OpenAI' : 'Gemini'} API key saved locally — generating now.`
+    );
+    if (pendingAiAction) {
+      const queued = pendingAiAction;
+      setPendingAiAction(null);
+      void queued(updatedVault, provider);
+    }
   };
 
   /** Creates a blank recipient profile and jumps to Step 1 from the top-bar dropdown. */
   const handleCreateNewRecipient = () => {
     setRecipient(createBlankRecipientProfile(recipient.senderSignature || ''));
+    setOccasion('');
     setBrainstormConcepts([]);
     setSelectedConceptId('');
     setWizardStep(1);
@@ -621,7 +684,10 @@ export function App() {
         onGoogleSignIn={handleGoogleSignIn}
         onSignOut={signOutFirebase}
         onOpenVault={() => requireGoogleAuth(() => setShowVault(true))}
-        onOpenBilling={() => setShowBilling(true)}
+        onOpenBilling={() => {
+          setBillingAutoLaunchPlan(undefined);
+          setShowBilling(true);
+        }}
         onOpenLibrary={() => setShowLibrary(true)}
       />
 
@@ -637,7 +703,7 @@ export function App() {
           <HeroShowcase />
           <HowItWorksSection />
 
-          <main id="card-wizard" className="mx-auto max-w-4xl scroll-mt-16 px-4 py-10 sm:px-6">
+          <main id="card-wizard" className="no-print mx-auto max-w-4xl scroll-mt-16 px-4 py-10 sm:px-6">
             <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-2xl leading-[1.18] font-[450] tracking-tight text-neutral-950 sm:text-3xl">
@@ -667,6 +733,11 @@ export function App() {
                     onClick={() => {
                       if (st.num === 1) {
                         setWizardStep(1);
+                      } else if (st.num >= 3 && !occasion) {
+                        requireGoogleAuth(() => {
+                          setWizardStep(2);
+                          showToast('Choose a card occasion first.');
+                        });
                       } else {
                         requireGoogleAuth(() => setWizardStep(st.num));
                       }
@@ -691,8 +762,6 @@ export function App() {
                 recipient={recipient}
                 savedProfiles={savedProfiles}
                 savedCards={savedCards}
-                geminiKey={vault.geminiNeonKey}
-                onSaveGeminiKey={handleSaveInlineGeminiKey}
                 onChange={setRecipient}
                 onSaveProfile={handleSaveProfile}
                 onOpenSavedCard={handleOpenSavedCard}
@@ -705,10 +774,8 @@ export function App() {
             <WizardStepOccasion
               occasion={occasion}
               vibe={vibe}
-              modelRoute={modelRoute}
               onChangeOccasion={setOccasion}
               onChangeVibe={setVibe}
-              onChangeModelRoute={setModelRoute}
               onBack={() => setWizardStep(1)}
               onNext={() => setWizardStep(3)}
             />
@@ -718,7 +785,7 @@ export function App() {
             <WizardStepPipeline
               pipelineInput={{
                 recipient,
-                occasion,
+                occasion: (occasion || 'Birthday') as Occasion,
                 vibe,
                 modelRoute,
                 layoutPresetId,
@@ -730,6 +797,8 @@ export function App() {
               }}
               initialConcepts={brainstormConcepts}
               initialSelectedId={selectedConceptId}
+              hasAiAccess={hasActiveAiAccess}
+              onRequireAiAccess={handleRequireAiAccess}
               onSyncConcepts={(list, id) => {
                 setBrainstormConcepts(list);
                 setSelectedConceptId(id);
@@ -779,7 +848,10 @@ export function App() {
           isPersistedInLibrary={savedCards.some((c) => c.id === activeCard.id)}
           onUpdateCard={setActiveCard}
           onSaveCard={handleSaveCard}
-          onOpenBilling={() => setShowBilling(true)}
+          onOpenBilling={() => {
+            setBillingAutoLaunchPlan(undefined);
+            setShowBilling(true);
+          }}
           onGoToPrint={() => setActiveView('print')}
         />
       )}
@@ -790,6 +862,23 @@ export function App() {
       )}
 
       {/* Modals & Drawers */}
+      {showAiAccessGate && (
+        <AiAccessGateModal
+          activeRoute={modelRoute}
+          vault={vault}
+          onSaveKeyAndContinue={handleSaveGateKey}
+          onChooseManagedCredits={() => {
+            setShowAiAccessGate(false);
+            setBillingAutoLaunchPlan('managed-5cad');
+            setShowBilling(true);
+          }}
+          onClose={() => {
+            setShowAiAccessGate(false);
+            setPendingAiAction(null);
+          }}
+        />
+      )}
+
       {showAuthGate && (
         <AuthGateModal
           onSignInWithGoogle={handleAuthGateSignIn}
@@ -803,11 +892,17 @@ export function App() {
       {showVault && (
         <KeyVaultModal
           vault={vault}
-          onSave={(updated) => {
+          activeRoute={modelRoute}
+          onSave={(updated, nextRoute) => {
             requireGoogleAuth(() => {
               saveByokVault(updated);
               setVault(updated);
-              showToast('BYOK API keys saved locally in browser storage.');
+              setModelRoute(nextRoute);
+              showToast(
+                `Saved locally — active provider: ${
+                  nextRoute === 'gpt-6-3' ? 'OpenAI (ChatGPT)' : 'Google Gemini'
+                }.`
+              );
             });
           }}
           onClose={() => setShowVault(false)}
@@ -818,8 +913,12 @@ export function App() {
         <HelcimCheckoutModal
           session={session}
           activeCardId={activeCard?.id}
+          autoLaunchPlan={billingAutoLaunchPlan}
           onCompletePurchase={handleCompleteHelcimPurchase}
-          onClose={() => setShowBilling(false)}
+          onClose={() => {
+            setShowBilling(false);
+            setBillingAutoLaunchPlan(undefined);
+          }}
         />
       )}
 

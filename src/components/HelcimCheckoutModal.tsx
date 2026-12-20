@@ -6,7 +6,7 @@
  * PCI-compliant inline payment modal (`HelcimPay.js`) for CardCraft AI's two
  * paid Canadian Dollar tiers:
  *   - Tier A+ ($2.00 CAD): Remove Back-Cover Branding
- *   - Tier B  ($5.00 CAD): $3.00 CAD Managed AI Credits + Unbranded Back Cover
+ *   - Tier B  ($5.00 CAD): $2.00 CAD Managed AI Compute Cap + Unbranded Back Cover
  *
  * Mechanics & Logic Flow:
  * 1. Zero Third-Party Load on Startup: `https://secure.helcim.app/helcim-pay/services/start.js`
@@ -44,6 +44,8 @@ declare global {
 interface HelcimCheckoutModalProps {
   session: UserSession;
   activeCardId?: string;
+  /** When provided, skips the 2-plan picker/downsell screen and immediately launches HelcimPay.js for this plan. */
+  autoLaunchPlan?: HelcimPlanId;
   onCompletePurchase: (planId: HelcimPlanId, transactionId?: string) => Promise<void>;
   onClose: () => void;
 }
@@ -91,9 +93,9 @@ const PLANS: {
     title: 'Tier B — Managed Credits Pack',
     priceCad: '$5.00 CAD',
     ctaLabel: 'Pay $5.00 CAD with Helcim',
-    subtitle: 'No API keys needed — $3.00 CAD AI compute pool + Unbranded.',
+    subtitle: 'No API keys needed — $2.00 CAD API compute cap + Unbranded.',
     bullets: [
-      '$3.00 CAD metered Gemini Neon + Nano Banana 3 credit pool',
+      '$2.00 CAD metered Gemini + Nano Banana API compute limit cap',
       'Includes Unbranded back cover automatically',
       'Tracked transparently in your Firestore Credit Ledger',
     ],
@@ -217,16 +219,19 @@ function extractHelcimReceipt(eventMessage: unknown): {
 export function HelcimCheckoutModal({
   session,
   activeCardId,
+  autoLaunchPlan,
   onCompletePurchase,
   onClose,
 }: HelcimCheckoutModalProps) {
-  const [selectedPlan, setSelectedPlan] = useState<HelcimPlanId>('managed-5cad');
+  const [selectedPlan, setSelectedPlan] = useState<HelcimPlanId>(autoLaunchPlan || 'managed-5cad');
   const [statusPhase, setStatusPhase] = useState<'idle' | 'initializing' | 'awaiting-payment' | 'verifying'>('idle');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [noticeMessage, setNoticeMessage] = useState<string>('');
 
   // Keep a ref to the active window message listener so we always clean it up on unmount or cancel.
   const messageListenerRef = useRef<((event: MessageEvent) => void) | null>(null);
+  // Prevent React StrictMode from double-launching HelcimPay.js when autoLaunchPlan is set.
+  const hasAutoLaunchedRef = useRef(false);
 
   const helcimEndpoint =
     (import.meta.env.VITE_HELCIM_API_BASE_URL as string | undefined)?.trim() ||
@@ -250,6 +255,15 @@ export function HelcimCheckoutModal({
       detachHelcimSession();
     };
   }, []);
+
+  // Immediately launch HelcimPay.js on mount when triggered from a direct Pay CTA (no downsell popup).
+  useEffect(() => {
+    if (autoLaunchPlan && !hasAutoLaunchedRef.current) {
+      hasAutoLaunchedRef.current = true;
+      void handleCheckout();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLaunchPlan]);
 
   /**
    * Starts the live HelcimPay.js checkout flow:
@@ -413,42 +427,53 @@ export function HelcimCheckoutModal({
           </button>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {PLANS.map((plan) => {
-            const isSelected = selectedPlan === plan.id;
-            return (
-              <button
-                key={plan.id}
-                type="button"
-                disabled={isBusy}
-                onClick={() => {
-                  setSelectedPlan(plan.id);
-                  setErrorMessage('');
-                  setNoticeMessage('');
-                }}
-                className={`flex flex-col rounded-xl p-4 text-left transition-colors disabled:opacity-60 ${
-                  isSelected
-                    ? 'border-2 border-neutral-950 bg-white shadow-xs'
-                    : 'border border-neutral-200 bg-[#fbfbfd] hover:border-neutral-400'
-                }`}
-              >
-                <div className="text-xs font-semibold text-neutral-950">{plan.title}</div>
-                <div className="mt-1 text-xl font-bold tracking-tight text-neutral-950">
-                  {plan.priceCad}
-                </div>
-                <p className="mt-1 text-[11px] text-neutral-600">{plan.subtitle}</p>
-                <ul className="mt-3 space-y-1.5 text-[11px] text-neutral-700">
-                  {plan.bullets.map((b) => (
-                    <li key={b} className="flex items-start gap-1.5">
-                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-neutral-900" />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            );
-          })}
-        </div>
+        {/* Hide the 2-plan downsell grid when launched directly from a specific Pay CTA */}
+        {!autoLaunchPlan ? (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {PLANS.map((plan) => {
+              const isSelected = selectedPlan === plan.id;
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setSelectedPlan(plan.id);
+                    setErrorMessage('');
+                    setNoticeMessage('');
+                  }}
+                  className={`flex flex-col rounded-xl p-4 text-left transition-colors disabled:opacity-60 ${
+                    isSelected
+                      ? 'border-2 border-neutral-950 bg-white shadow-xs'
+                      : 'border border-neutral-200 bg-[#fbfbfd] hover:border-neutral-400'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-neutral-950">{plan.title}</div>
+                  <div className="mt-1 text-xl font-bold tracking-tight text-neutral-950">
+                    {plan.priceCad}
+                  </div>
+                  <p className="mt-1 text-[11px] text-neutral-600">{plan.subtitle}</p>
+                  <ul className="mt-3 space-y-1.5 text-[11px] text-neutral-700">
+                    {plan.bullets.map((b) => (
+                      <li key={b} className="flex items-start gap-1.5">
+                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-neutral-900" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-5 rounded-xl border border-neutral-200 bg-[#fbfbfd] p-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-semibold text-neutral-950">{activePlan.title}</span>
+              <span className="text-base font-bold text-neutral-950">{activePlan.priceCad}</span>
+            </div>
+            <p className="mt-1 text-xs text-neutral-600">{activePlan.subtitle}</p>
+          </div>
+        )}
 
         <div className="mt-4 flex items-center gap-2 rounded-lg border border-neutral-200 bg-[#fbfbfd] px-3 py-2 text-[11px] text-neutral-600">
           <Lock className="h-3.5 w-3.5 shrink-0 text-neutral-700" />

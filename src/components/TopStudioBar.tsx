@@ -72,12 +72,52 @@ export function TopStudioBar({
             onClick={() => onChangeView('wizard')}
             className="flex items-center gap-2.5 text-left focus:outline-none"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-950 bg-white text-xs font-bold tracking-tight text-neutral-950">
-              CC
-            </span>
+            {/* Slightly opened folded greeting card mark with monochrome line heart */}
+            <svg
+              viewBox="0 0 32 32"
+              fill="none"
+              aria-hidden="true"
+              className="h-9 w-9 shrink-0 text-neutral-950"
+            >
+              {/* Back panel peeking out on the right */}
+              <path
+                d="M6.5 5.5H25.5V25.5H21.5"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Front cover angled slightly ajar from the left spine */}
+              <path
+                d="M6.5 5.5L21.5 7.5V27.5L6.5 25.5V5.5Z"
+                fill="#ffffff"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinejoin="round"
+              />
+              {/* Minimal monochrome line heart centered on the front cover */}
+              <path
+                d="M14 20.1C14 20.1 10.2 17.6 10.2 15.1C10.2 13.8 11.2 12.9 12.3 12.9C13.1 12.9 13.7 13.4 14 14C14.3 13.4 14.9 12.9 15.7 12.9C16.8 12.9 17.8 13.8 17.8 15.1C17.8 17.6 14 20.1 14 20.1Z"
+                stroke="currentColor"
+                strokeWidth="1.45"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
             <div>
-              <div className="text-sm font-semibold tracking-tight text-neutral-950">
-                CardCraft AI
+              <div className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-neutral-950">
+                <span>CardCraft AI</span>
+                {/* Subtle Canadian Maple Leaf badge */}
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-label="Made in Canada"
+                  role="img"
+                  className="h-3.5 w-3.5 shrink-0 text-red-600"
+                >
+                  <title>Made in Canada</title>
+                  <path d="M12 1.5l-1.95 4.25-2.15-.95.85 4.55-3.4-2.1-.6 1.75L2 9.45l1.95 2.9-.9 1.65 3.85.95-.55 2.15 4.9-.55-.1 5.95h1.7l-.1-5.95 4.9.55-.55-2.15 3.85-.95-.9-1.65L22 9.45l-2.75-.45-.6-1.75-3.4 2.1.85-4.55-2.15.95L12 1.5z" />
+                </svg>
               </div>
               <div className="text-[11px] text-neutral-500">8.5" × 11" Print Studio</div>
             </div>

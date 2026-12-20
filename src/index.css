@@ -61,6 +61,15 @@ body {
   font-family: var(--font-mono);
 }
 
+/* Hides native scrollbars cleanly on modern full-width touch/arrow carousels */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /*
  * Precision 8.5" x 11" US Letter Print Stylesheet.
  * Hides all studio navigation, sidebars, and buttons when `window.print()` runs,

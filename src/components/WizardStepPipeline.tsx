@@ -18,6 +18,7 @@ import {
   type PipelineInput,
 } from '../lib/orchestrator';
 import type {
+  ByokKeyVault,
   ComedyFormatFocus,
   ComedyFormatRequest,
   CreativeBrief,
@@ -39,6 +40,12 @@ interface WizardStepPipelineProps {
   pipelineInput: PipelineInput;
   initialConcepts: JokeConcept[];
   initialSelectedId: string;
+  /** Whether the user has either an active BYOK API key or Managed Credits (> $0). */
+  hasAiAccess: boolean;
+  /** Opens the AI Access Gate modal (single-key provider OR $5 CAD pack) and runs `onUnlocked` once ready. */
+  onRequireAiAccess: (
+    onUnlocked: (updatedVault: ByokKeyVault, updatedRoute?: PipelineInput['modelRoute']) => void
+  ) => void;
   onSyncConcepts: (concepts: JokeConcept[], selectedId: string) => void;
   onBack: () => void;
   onNextToStyle: (selectedConcept: JokeConcept) => void;
@@ -48,6 +55,8 @@ export function WizardStepPipeline({
   pipelineInput,
   initialConcepts,
   initialSelectedId,
+  hasAiAccess,
+  onRequireAiAccess,
   onSyncConcepts,
   onBack,
   onNextToStyle,
@@ -117,12 +126,20 @@ export function WizardStepPipeline({
 
   const selectedConcept = concepts.find((c) => c.id === selectedId) || null;
 
-  /** Runs Stage 1 (Profiler) -> Stage 2 (Writers' Room). */
-  const handleGenerateConcepts = async () => {
+  /** Executes Stage 1 (Profiler) -> Stage 2 (Writers' Room) using a verified key/credit vault. */
+  const executeConceptGeneration = async (
+    activeVault: ByokKeyVault,
+    overrideRoute?: PipelineInput['modelRoute']
+  ) => {
     setStageLoading('concepts');
     setStatusNotice('');
     try {
-      const enrichedInput: PipelineInput = { ...pipelineInput, formatPlan: activeFormatPlan };
+      const enrichedInput: PipelineInput = {
+        ...pipelineInput,
+        modelRoute: overrideRoute || pipelineInput.modelRoute,
+        vault: activeVault,
+        formatPlan: activeFormatPlan,
+      };
       const profileRes = await runProfilerAgent(enrichedInput);
       setBrief(profileRes.brief);
       const writersRes = await runWritersRoomAgent(enrichedInput, profileRes.brief);
@@ -131,18 +148,32 @@ export function WizardStepPipeline({
       setSelectedId(firstId);
       onSyncConcepts(writersRes.concepts, firstId);
       const sourceLabels: Record<string, string> = {
-        'byok-gemini': 'Live Gemini Neon API',
+        'byok-gemini': 'Live Gemini API',
         'byok-deepseek': 'Live DeepSeek API',
         'byok-openai': 'Live GPT API',
-        'demo-engine': 'Offline Demo Mode',
+        'demo-engine': 'API Fallback',
       };
-      setEngineBadge(sourceLabels[writersRes.source] || 'Offline Demo Mode');
+      setEngineBadge(sourceLabels[writersRes.source] || 'Live AI');
       if (writersRes.errorNote || profileRes.errorNote) {
         setStatusNotice(writersRes.errorNote || profileRes.errorNote || '');
       }
     } finally {
       setStageLoading('none');
     }
+  };
+
+  /**
+   * Gates Stage 1 -> Stage 2 behind a real API key or $5 CAD Managed Credits.
+   * Never silently falls back to the offline Demo Engine when no key/credits exist.
+   */
+  const handleGenerateConcepts = () => {
+    if (!hasAiAccess) {
+      onRequireAiAccess((updatedVault, updatedRoute) => {
+        void executeConceptGeneration(updatedVault, updatedRoute);
+      });
+      return;
+    }
+    void executeConceptGeneration(pipelineInput.vault);
   };
 
   /** Allows inline editing of the chosen concept before picking art style & illustrating. */

@@ -11,10 +11,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   FolderOpen,
   ImagePlus,
-  KeyRound,
   UserRound,
   X,
 } from 'lucide-react';
@@ -28,10 +26,6 @@ interface WizardStepRecipientProps {
   recipient: RecipientProfile;
   savedProfiles: RecipientProfile[];
   savedCards: CardDocument[];
-  /** Currently saved client-side Gemini API key from BYOK Vault (empty string if unset). */
-  geminiKey: string;
-  /** Persists an updated Gemini API key directly from the inline Quick Start bar. */
-  onSaveGeminiKey: (key: string) => void;
   onChange: (updated: RecipientProfile) => void;
   onSaveProfile: (profile: RecipientProfile) => Promise<void>;
   onOpenSavedCard: (card: CardDocument) => void;
@@ -93,8 +87,6 @@ export function WizardStepRecipient({
   recipient,
   savedProfiles,
   savedCards,
-  geminiKey,
-  onSaveGeminiKey,
   onChange,
   onSaveProfile,
   onOpenSavedCard,
@@ -102,9 +94,6 @@ export function WizardStepRecipient({
   onNext,
 }: WizardStepRecipientProps) {
   const [justSaved, setJustSaved] = useState(false);
-  // Local draft state for the inline Quick Start Gemini API Key bar
-  const [editingKey, setEditingKey] = useState(false);
-  const [draftKey, setDraftKey] = useState(geminiKey);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Filter saved cards matching the currently selected recipient (by ID or name)
@@ -183,85 +172,8 @@ export function WizardStepRecipient({
   const jokesPlaceholder = activeExamples.insideJokes[exampleIdx.insideJokes];
   const sigPlaceholder = activeExamples.senderSignature[exampleIdx.senderSignature];
 
-  const hasSavedKey = Boolean(geminiKey.trim());
-
-  const handleSaveInlineKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSaveGeminiKey(draftKey.trim());
-    setEditingKey(false);
-  };
-
   return (
     <section className="space-y-6">
-      {/* Inline Quick Start — Gemini API Key Bar (collapses to 1-line pill once connected) */}
-      {hasSavedKey && !editingKey ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900">
-          <div className="flex items-center gap-2 font-medium">
-            <KeyRound className="h-3.5 w-3.5 text-emerald-700" />
-            <span>Gemini API Key Connected ✓</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDraftKey(geminiKey);
-              setEditingKey(true);
-            }}
-            className="font-semibold text-emerald-800 underline underline-offset-4 hover:text-emerald-950"
-          >
-            Change
-          </button>
-        </div>
-      ) : (
-        <form
-          onSubmit={handleSaveInlineKey}
-          className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-neutral-950">
-              <KeyRound className="h-3.5 w-3.5 text-neutral-700" />
-              <span>Quick Start — Gemini API Key</span>
-            </div>
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-600 underline underline-offset-4 hover:text-neutral-950"
-            >
-              Get key at Google AI Studio
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <input
-              type="password"
-              value={draftKey}
-              onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="AIza... or AQ...."
-              aria-label="Gemini API Key"
-              className="min-w-[200px] flex-1 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-400 focus:border-neutral-950 focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-neutral-950 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-neutral-800"
-            >
-              Save Key
-            </button>
-            {editingKey && (
-              <button
-                type="button"
-                onClick={() => setEditingKey(false)}
-                className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-neutral-950"
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-          <p className="mt-1.5 text-[11px] text-neutral-500">
-            Stored strictly in your browser&apos;s local storage — powers both joke writing and Nano Banana illustrations.
-          </p>
-        </form>
-      )}
-
       {/* Saved Recipient Profile Switcher */}
       <div className="rounded-xl border border-neutral-200 bg-white p-5">
         <div className="mb-3 flex items-center justify-between">

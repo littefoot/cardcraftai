@@ -43,12 +43,12 @@ export const SHOWCASE_CARDS: ShowcaseCard[] = [
     fontClass: 'font-card-display',
     frontSizeClass: 'text-[21px] leading-[1.14] font-bold tracking-tight',
     textPosition: 'top',
-    image: '/showcase/card-1-dbz-xmas.webp',
+    image: '/showcase/card-1-dad-line.webp',
     imageAlt:
-      '1990s cel-shaded shonen anime illustration of a dad in a holiday sweater powering up with golden aura in front of a glowing thermostat',
+      'Minimalist fine-liner ink line drawing of a stern dad in a holiday sweater guarding a wall thermostat behind a velvet rope',
     frontHeadline: 'When Dad senses someone touched the thermostat.',
     insidePunchline:
-      'Power level: over 9,000. Merry Christmas — I got you a cozy sweater so we can keep the house at a strict 66°F.',
+      'Step away from the dial and nobody gets lectured about heating bills. Merry Christmas — I got you a cozy sweater so we can keep the house at a strict 66°F.',
     insideSignature: '— Your perpetually freezing kid',
   },
   {
@@ -64,6 +64,20 @@ export const SHOWCASE_CARDS: ShowcaseCard[] = [
     insidePunchline:
       'Four stars out of five. The cardinal loved the seeds, the squirrels survived the burnt risotto, and the 2 a.m. rat insists your cooking is visionary. Merry Christmas, Mom!',
     insideSignature: '— Your favorite taste-tester',
+  },
+  {
+    id: 'brother-xmas',
+    pill: 'Brother · Xmas',
+    fontClass: 'font-card-grotesk',
+    frontSizeClass: 'text-[20px] leading-[1.14] font-extrabold tracking-tight',
+    textPosition: 'top',
+    image: '/showcase/card-3-brother-dbz.webp',
+    imageAlt:
+      '1990s cel-shaded shonen anime illustration of a brother in an oversized borrowed hoodie powering up with golden lightning aura',
+    frontHeadline: "When your brother finally returns the hoodie he 'borrowed' in 2022.",
+    insidePunchline:
+      "Power level: 4 years of questionable life choices and still zero regrets. Merry Christmas to Mom's second-favorite kid!",
+    insideSignature: '— From the clearly superior sibling',
   },
   {
     id: 'family-xmas',
@@ -122,6 +136,14 @@ export function HeroShowcase() {
     }
   };
 
+  /** Smoothly scrolls the page down to the How It Works & 8.5" x 11" printouts section. */
+  const handleScrollToHowItWorks = () => {
+    const target = document.getElementById('how-it-works');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   /** Toggles the 3D folded cover open/closed for a specific card. */
   const toggleCard = (id: string) => {
     setOpenCards((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -148,7 +170,7 @@ export function HeroShowcase() {
             Personalized multi-agent comedy, custom Nano Banana artwork, and exact
             8.5&quot; &times; 11&quot; Quarter-Fold or Half-Fold PDFs ready for your home printer.
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleScrollToWizard}
@@ -157,6 +179,13 @@ export function HeroShowcase() {
               <span>Start Crafting</span>
               <ArrowDown className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              onClick={handleScrollToHowItWorks}
+              className="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-5 py-3 text-sm font-semibold text-neutral-900 transition-colors hover:border-neutral-950"
+            >
+              <span>How It Works</span>
+            </button>
           </div>
         </div>
 
@@ -164,8 +193,8 @@ export function HeroShowcase() {
         <div className="lg:col-span-6">
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-[#fbfbfd] shadow-xs">
             <img
-              src="/showcase/hero-receiving-cards.webp"
-              alt="Smiling family laughing around a sunlit living-room table while opening folded greeting cards"
+              src="/showcase/hero-receiving-cards.webp?v=4"
+              alt="Soft editorial watercolor illustration of a multicultural family with three kids printing, folding, and laughing while opening folded greeting cards at home"
               width={1200}
               height={760}
               className="aspect-[1200/760] w-full object-cover"
@@ -174,10 +203,10 @@ export function HeroShowcase() {
         </div>
       </div>
 
-      {/* 2. 5-Card Interactive Folded Carousel */}
+      {/* 2. Full-Width Interactive Folded Carousel (no scrollbar, soft edge fade-outs) */}
       <div className="border-t border-neutral-200 bg-[#fbfbfd] py-10 sm:py-12">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-5 flex items-center justify-between gap-4">
+          <div className="mb-6 flex items-center justify-between gap-4">
             <h2 className="text-xl leading-[1.18] font-[450] tracking-tight text-neutral-950 sm:text-2xl">
               Real Folded Cards — Tap Any Card to Open Inside
             </h2>
@@ -202,11 +231,24 @@ export function HeroShowcase() {
               </button>
             </div>
           </div>
+        </div>
 
-          {/* Horizontal snap carousel: smooth swipe on mobile, arrow-scrollable on desktop */}
+        {/* Full-bleed viewport-width carousel track with soft left/right edge fade masks */}
+        <div className="relative w-full">
+          {/* Left edge fade mask */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-20 w-10 bg-gradient-to-r from-[#fbfbfd] via-[#fbfbfd]/80 to-transparent sm:w-20 lg:w-28"
+          />
+          {/* Right edge fade mask */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 z-20 w-10 bg-gradient-to-l from-[#fbfbfd] via-[#fbfbfd]/80 to-transparent sm:w-20 lg:w-28"
+          />
+
           <div
             ref={carouselRef}
-            className="flex snap-x snap-mandatory gap-5 overflow-x-auto pt-2 pb-4 pl-1"
+            className="no-scrollbar flex snap-x snap-mandatory gap-6 overflow-x-auto px-8 pt-2 pb-4 sm:px-16 lg:px-28"
           >
             {SHOWCASE_CARDS.map((card) => {
               const isOpen = Boolean(openCards[card.id]);

@@ -197,7 +197,7 @@ export interface CardDocument {
 /** Full cross-device wizard + brainstorm session snapshot persisted per user. */
 export interface WorkspaceSessionDraft {
   recipient: RecipientProfile;
-  occasion: Occasion;
+  occasion: Occasion | '';
   vibe: Vibe;
   modelRoute: ModelRouteId;
   startingMode: StartingMode;

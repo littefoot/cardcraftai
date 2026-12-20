@@ -24,7 +24,7 @@ export const RECIPIENT_EXAMPLES: Record<RelationshipOption, FieldExampleSet> = {
       '52, runs the entire family calendar on pure caffeine',
     ],
     interests: [
-      'Experimental cooking that never quite works, Netflix slop drama, feeding backyard squirrels & midnight rats',
+      'Spending 20 hours to make 2 jars of quince jam, Netflix slop drama, feeding backyard squirrels & midnight rats',
       'Sourdough starters, true crime podcasts, rescuing clearance-rack houseplants',
       'Early-morning power walks, Costco sample tours, forwarding 14 Facebook reels a day',
       'Thrifting vintage mugs, murder-mystery novels, rearranging the living room at 10 p.m.',

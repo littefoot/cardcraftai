@@ -615,6 +615,67 @@ Return ONLY valid JSON:
 }
 
 /**
+ * Invokes OpenAI's native Image Generation REST API (`gpt-image-1` with automatic
+ * `dall-e-3` fallback) so OpenAI BYOK users generate BOTH jokes and artwork with
+ * a single `sk-...` API key (zero Nano Banana / Gemini key required).
+ */
+async function callOpenAiImageApi(
+  apiKey: string,
+  prompt: string
+): Promise<{ dataUrl: string | null; errorNote?: string }> {
+  const attempts: { model: string; size: string; response_format?: string }[] = [
+    { model: 'gpt-image-1', size: '1024x1536' },
+    { model: 'dall-e-3', size: '1024x1792', response_format: 'b64_json' },
+  ];
+
+  let lastErr = 'OpenAI image generation returned no image bytes.';
+
+  for (const cfg of attempts) {
+    try {
+      const body: Record<string, unknown> = {
+        model: cfg.model,
+        prompt,
+        n: 1,
+        size: cfg.size,
+      };
+      if (cfg.response_format) {
+        body.response_format = cfg.response_format;
+      }
+
+      const res = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey.trim()}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        lastErr = `${cfg.model} HTTP ${res.status}: ${errBody.slice(0, 140)}`;
+        continue;
+      }
+
+      const data = (await res.json()) as {
+        data?: { b64_json?: string; url?: string }[];
+      };
+      const first = data?.data?.[0];
+      if (first?.b64_json) {
+        return { dataUrl: `data:image/png;base64,${first.b64_json}` };
+      }
+      if (first?.url) {
+        return { dataUrl: first.url };
+      }
+    } catch (err) {
+      lastErr = `${cfg.model} network error: ${err instanceof Error ? err.message : 'failed'}`;
+    }
+  }
+
+  return { dataUrl: null, errorNote: lastErr };
+}
+
+/**
  * Invokes the live Gemini / Nano Banana Image Generation REST API using the user's
  * BYOK key (supports both AI Studio `AIza...` and Vertex Express `AQ....` keys).
  */
@@ -793,9 +854,14 @@ export async function runIllustratorAgent(
   const encodeSvg = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   const insideAccentUrl = encodeSvg(insideSvg);
 
-  // Attempt live Nano Banana / Gemini Image Generation when a key is configured
-  const imageKey = resolveImageKey(input.vault);
-  if (imageKey) {
+  // Attempt live single-key image generation matching the user's active all-in-one provider
+  const openAiKey = input.vault.gpt63Key?.trim() || '';
+  const geminiImageKey = resolveImageKey(input.vault);
+  const useOpenAiImage =
+    (input.modelRoute === 'gpt-6-3' && Boolean(openAiKey)) ||
+    (!geminiImageKey && Boolean(openAiKey));
+
+  if (useOpenAiImage || geminiImageKey) {
     const safeSpaceDirective =
       zone === 'top'
         ? 'Keep the TOP 36% of the vertical 4:5 portrait canvas (centered 68% width, 16% inset from left and right edges) completely clean, bright off-white cotton paper negative space with no busy elements or overlapping borders so dark typography sits cleanly inside it. Anchor the rich illustration in the lower 60%.'
@@ -834,11 +900,14 @@ export async function runIllustratorAgent(
       .filter(Boolean)
       .join(' ');
 
-    const liveImg = await callNanoBananaImageApi(imageKey, fullImagePrompt, {
-      characterPhotos: refPhotos,
-      styleImages: styleRefs,
-      sceneImages: sceneRefs,
-    });
+    const liveImg = useOpenAiImage
+      ? await callOpenAiImageApi(openAiKey, fullImagePrompt)
+      : await callNanoBananaImageApi(geminiImageKey, fullImagePrompt, {
+          characterPhotos: refPhotos,
+          styleImages: styleRefs,
+          sceneImages: sceneRefs,
+        });
+
     if (liveImg.dataUrl) {
       return {
         frontArtworkUrl: liveImg.dataUrl,
@@ -853,7 +922,7 @@ export async function runIllustratorAgent(
       frontArtworkUrl: encodeSvg(fallbackSvg),
       insideAccentUrl,
       source: 'studio-vector',
-      errorNote: `Nano Banana image fallback (${liveImg.errorNote})`,
+      errorNote: `${useOpenAiImage ? 'OpenAI' : 'Nano Banana'} image fallback (${liveImg.errorNote})`,
     };
   }
 
