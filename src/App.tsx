@@ -900,7 +900,11 @@ export function App() {
         <AiAccessGateModal
           activeRoute={modelRoute}
           vault={vault}
-          isAdminTester={session.email?.toLowerCase() === 'jaredabt@gmail.com'}
+          isAdminTester={[
+            'jaredabt@gmail.com',
+            'qwertessimal@gmail.com',
+            'jbt.makaveli@gmail.com',
+          ].includes((session.email || '').toLowerCase())}
           onSaveKeyAndContinue={handleSaveGateKey}
           onChooseManagedCredits={() => {
             setShowAiAccessGate(false);
