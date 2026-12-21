@@ -25,8 +25,44 @@ export interface PrintExportOptions {
 const DPI = 300;
 const SAFE_MARGIN_PX = Math.round(0.25 * DPI); // 0.25" = 75px at 300 DPI
 
-/** Loads a Data URL or image URL into an HTMLImageElement for Canvas drawing. */
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+/**
+ * Loads a Data URL or remote HTTPS image (e.g. Firebase Storage) into an
+ * HTMLImageElement safe for untainted 300 DPI HTML5 Canvas export.
+ *
+ * Uses `fetch(src, { mode: 'cors', cache: 'no-store' })` -> Blob ObjectURL for
+ * remote URLs so Chrome never reuses a cached non-CORS `<img>` response that
+ * would fail canvas drawing.
+ */
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  // Fast path for inline data URLs (SVG QR code, fresh base64 artwork)
+  if (src.startsWith('data:') || src.startsWith('blob:')) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  // Remote HTTPS image (Firebase Storage): fetch cleanly via CORS -> Blob ObjectURL
+  try {
+    const res = await fetch(src, { mode: 'cors', cache: 'no-store' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const loaded = await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = objectUrl;
+      });
+      URL.revokeObjectURL(objectUrl);
+      if (loaded) return loaded;
+    }
+  } catch {
+    // Fall through to direct crossOrigin Image load below
+  }
+
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';

@@ -1,0 +1,14 @@
+[
+  {
+    "origin": [
+      "https://cardcraftai.web.app",
+      "https://cardcraftai.firebaseapp.com",
+      "http://localhost:5178",
+      "http://127.0.0.1:5178",
+      "http://100.88.135.123:5178"
+    ],
+    "method": ["GET", "HEAD", "OPTIONS"],
+    "responseHeader": ["Content-Type", "Access-Control-Allow-Origin"],
+    "maxAgeSeconds": 3600
+  }
+]
