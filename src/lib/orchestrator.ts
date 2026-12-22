@@ -108,8 +108,45 @@ export async function simulateAdminManagedPurchase(
 }
 
 /**
+ * Pure visual-medium prompt translations for franchise-named style presets.
+ *
+ * Why this exists: Image models have weak negation ("pink elephant" effect).
+ * Sending brand names like "Ghibli", "Dragon Ball Z", "Naruto", or "Pixar"
+ * (even inside a "never draw Totoro" guardrail) activates copyrighted characters
+ * in visual attention weights. Translating these 4 presets to pure painting,
+ * linework, and lighting descriptions preserves 100% of the aesthetic while
+ * eliminating character leakage completely.
+ */
+const PROMPT_SAFE_MEDIUM_MAP: Partial<
+  Record<ArtStyleId, { label: string; description: string }>
+> = {
+  'anime-ghibli': {
+    label: 'Hand-Painted 1990s Japanese Watercolor & Gouache Cel-Animation',
+    description:
+      'Cozy hand-painted Japanese poster-gouache scenery, soft sunlit skies, warm painterly foliage, crisp fine-ink character outlines, and nostalgic pastoral lighting',
+  },
+  'dragonball-z': {
+    label: 'Dynamic 1990s Japanese Shonen Cel-Shaded Ink Illustration',
+    description:
+      'Bold black contour ink linework, crisp flat cel-shading, dramatic comic speedlines, and glowing golden energy-burst lighting',
+  },
+  'naruto-anime': {
+    label: 'Vibrant 2000s Japanese Adventure Anime Ink & Wash',
+    description:
+      'Crisp manga brush-ink outlines, warm cel-shaded sunset palettes, expressive dynamic poses, and subtle parchment paper grain',
+  },
+  '3d-pixar': {
+    label: 'Warm Stylized 3D Animated Feature-Film Illustration',
+    description:
+      'Expressive rounded 3D character proportions, soft subsurface studio lighting, tactile woven fabric textures, and gentle cinematic depth of field',
+  },
+};
+
+/**
  * Resolves the effective art style metadata (label, description, and fallback palette)
  * for both curated presets and the free-text `custom-other` style option.
+ * Automatically swaps franchise-named presets for pure visual-medium descriptions
+ * so zero franchise/character tokens enter Stage 3 or Stage 4 prompts.
  */
 function resolveArtStyleMeta(
   artStyle: ArtStyleId,
@@ -126,21 +163,21 @@ function resolveArtStyleMeta(
     };
   }
   const found = ART_STYLES.find((s) => s.id === artStyle) || ART_STYLES[0];
+  const promptSafe = PROMPT_SAFE_MEDIUM_MAP[artStyle];
   return {
-    label: found.label,
-    description: found.description,
+    label: promptSafe ? promptSafe.label : found.label,
+    description: promptSafe ? promptSafe.description : found.description,
     swatches: found.swatches,
   };
 }
 
 /**
- * Builds the strict Anti-Character-Leakage Guardrail injected into both Stage 3
- * (Art Director) and Stage 4 (Nano Banana Illustrator) so franchise-inspired
- * style presets copy ONLY the rendering medium and never hallucinate copyrighted
- * characters into the recipient's personal story.
+ * Positive, pink-elephant-free rendering guardrail injected into Stage 3 & Stage 4.
+ * Instructs the model to apply ONLY the visual medium to the recipient's real story
+ * without naming any franchise or mascot tokens that could bias image generation.
  */
 function buildAntiLeakageGuardrail(styleLabel: string): string {
-  return `STYLE MEDIUM ONLY — STRICT RULE: Emulate ONLY the artistic medium, brushwork, linework, cel-shading, color palette, and lighting of ${styleLabel}. NEVER insert recognizable copyrighted franchise characters (e.g. no Studio Ghibli creatures/Totoro/Spirited Away characters, no Goku/Dragon Ball characters, no Naruto shinobi characters, no Pixar movie characters) unless the recipient's story explicitly names them. Depict ONLY the recipient's own story, pets, and scene.`;
+  return `RENDERING MEDIUM ONLY — STRICT RULE: Apply ONLY the visual brushwork, ink linework, shading, palette, and lighting of ${styleLabel}. Depict strictly the ordinary real-world people, pets, and everyday objects from the recipient's joke—never add fantasy creatures, cartoon mascots, or unrelated background characters.`;
 }
 
 interface LlmCallResult<T> {
@@ -434,20 +471,24 @@ export async function runProfilerAgent(input: PipelineInput): Promise<{
       ? recipient.customRelationship || 'Friend'
       : recipient.relationship;
 
-  const systemPrompt =
-    'You are Stage 1 (Profiler Agent) for CardCraft AI, an elite boutique greeting-card studio. Extract sharp, specific comedic and emotional hooks from the recipient profile. Never just repeat the user text mechanically—distill real angles a comedy writer can riff on.';
+  const isBirthday = occasion === 'Birthday';
+  const ageGuidance = isBirthday
+    ? 'Exact age numbers are welcome for milestone birthday humor when helpful.'
+    : `CRITICAL AGE RULE: This is a ${occasion} card, NOT a birthday card. Use Age/Stage strictly as silent background context for generational voice and life stage—NEVER mention, print, or allude to their exact numerical age anywhere in the brief or comic angles.`;
+
+  const systemPrompt = `You are Stage 1 (Profiler Agent) for CardCraft AI, an elite boutique greeting-card studio. Extract sharp, specific comedic and emotional hooks from the recipient profile. Never just repeat the user text mechanically—distill real angles a comedy writer can riff on. ${ageGuidance}`;
 
   const userPrompt = `Build a JSON creative brief for a ${vibe} ${occasion} card.
-Recipient: ${recipient.name} (${relLabel}), Age/Stage: ${recipient.ageOrStage || 'Adult'}.
+Recipient: ${recipient.name} (${relLabel}), Life Stage / Background Context: ${recipient.ageOrStage || 'Adult'}.
 Interests & Hobbies: ${recipient.interests || 'everyday life'}.
 Inside Jokes / Quirks: ${recipient.insideJokes || 'none provided'}.
 Sender Signature: ${recipient.senderSignature || 'Your favorite human'}.
 
 Return ONLY valid JSON:
 {
-  "recipientSummary": "1-2 sharp sentences capturing who they are",
+  "recipientSummary": "1-2 sharp sentences capturing who they are${isBirthday ? '' : ' (do NOT include any exact numerical age)'}",
   "toneGuidelines": "1-2 sentences on voice, pacing, and comedic edge for '${vibe}'",
-  "comicAngles": ["3 specific, original comedic premises tailored to their interests/age/relationship"],
+  "comicAngles": ["3 specific, original comedic premises tailored to their interests, ${isBirthday ? 'age, ' : ''}and relationship"],
   "visualMotifs": ["3 vivid, funny visual illustration ideas that pair with the premises"],
   "recommendedModelNote": "1 short note on model/tone fit"
 }`;
@@ -538,16 +579,21 @@ export async function runWritersRoomAgent(
     .map((item) => `- EXACTLY ${item.count} in format: ${formatDescriptions[item.format]}`)
     .join('\n');
 
+  const isBirthday = occasion === 'Birthday';
+  const ageRule = isBirthday
+    ? `3. Tailor every joke specifically to the recipient's age (${recipient.ageOrStage || 'Adult'}), relationship (${relLabel}), interests, and inside jokes.`
+    : `3. Tailor every joke specifically to the recipient's life stage (${recipient.ageOrStage || 'Adult'}), relationship (${relLabel}), interests, and inside jokes. STRICT RULE: Because this is a ${occasion} card (NOT a birthday card), NEVER write, print, or mention their exact numerical age anywhere in frontHeadline, frontSubtext, insideLeftNote, or insideRightPayoff.`;
+
   const systemPrompt = `You are Stage 2 (Writers' Room Agent) for CardCraft AI—think New Yorker cartoonist meets Hallmark Shoebox meets sharp stand-up comedy writer.
 CRITICAL RULES:
 1. NEVER lazily copy-paste the user's raw interests or inside-joke phrasing verbatim (no "Yes, this card is about X" or "Here's to more X").
 2. Write GENUINE jokes with comedic structure: Front Cover = crisp, intriguing setup (6-18 words max); Inside Right = unexpected twist/punchline + natural ${occasion} wish.
-3. Tailor every joke specifically to the recipient's age (${recipient.ageOrStage || 'Adult'}), relationship (${relLabel}), interests, and inside jokes.
+${ageRule}
 4. Match the requested vibe ("${vibe}") authentically—if Funny/Roast/Vulgar, be actually witty and bold, never generic corporate fluff.
 5. Generate EXACTLY ${totalRequested} distinct concepts following this exact breakdown:\n${breakdownText}`;
 
   const userPrompt = `Creative Brief: ${JSON.stringify(brief)}
-Recipient: ${recipient.name} (${relLabel}), Age/Stage: ${recipient.ageOrStage || 'Adult'}.
+Recipient: ${recipient.name} (${relLabel}), Background Life Stage: ${recipient.ageOrStage || 'Adult'}.
 Interests: ${recipient.interests || 'everyday life'}.
 Inside Jokes / Quirks: ${recipient.insideJokes || 'none provided'}.
 Occasion: ${occasion}. Vibe: ${vibe}.
